@@ -17,4 +17,4 @@ maven { url = uri("https://jitpack.io") }                                   // i
 implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha3")     // in dependencies
 ```
 
-Step-by-step instructions (including Jetpack Compose) are in the [Android guide](https://ollama4school.gitbook.io/ollama4school/android-guide).
+Step-by-step instructions are in the [Android guide](https://ollama4school.gitbook.io/ollama4school/android-guide).

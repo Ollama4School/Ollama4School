@@ -13,14 +13,13 @@ Follow the stages in order. Each stage ends with a **Check** so you know it work
 | [3. Add the dependency](#stage-3-add-the-dependency) | One line in the app module |
 | [4. Manifest](#stage-4-allow-network-access-manifest) | Allow the network traffic Ollama needs |
 | [5. Ask a question](#stage-5-connect-and-ask) | Plain Android (Views) code |
-| [5b. Jetpack Compose](#stage-5b-jetpack-compose) | The same thing with Compose and a ViewModel |
 | [6. Streaming, Stop, New chat](#stage-6-stream-stop-and-reset) | Better user experience |
 | [7. Test it](#stage-7-test-it) | On a phone, or the emulator |
 
 ## Stage 1: Prerequisites
 
 - At least one school PC set up as in [Server setup](server-setup.html). **Check:** `curl http://<pc-ip>:11434/api/version` prints a version.
-- Android Studio (any recent version) with an app project. Jetpack Compose projects work the same as View projects.
+- Android Studio (any recent version) with an app project.
 - App `minSdk` 21 or higher (the library requires it).
 - An internet connection on your development machine for the first Gradle sync.
 
@@ -123,112 +122,7 @@ io.execute(() -> {
 
 **Check:** on a phone connected to the school Wi-Fi, the answer appears after a few seconds. If you see "Can't reach the AI server", see [Troubleshooting](troubleshooting.html).
 
-## Stage 5b: Jetpack Compose
-
-Use this instead of Stage 5 in a Compose app. The ViewModel owns the connection, so it survives screen rotation.
-
-You need the ViewModel Compose helper (new Compose projects already have it). If `viewModel()` is red, add to `app/build.gradle.kts`:
-
-```kotlin
-implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-```
-
-**ChatViewModel.kt**
-
-```kotlin
-import android.app.Application
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.ollama4school.Ollama4School
-import java.io.IOException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-
-class ChatViewModel(app: Application) : AndroidViewModel(app) {
-    var answer by mutableStateOf("")
-        private set
-    var busy by mutableStateOf(false)
-        private set
-
-    private var ai: Ollama4School? = null
-
-    fun ask(question: String) {
-        if (busy) return
-        busy = true
-        answer = ""
-        viewModelScope.launch(Dispatchers.IO) {          // library calls block: never on Main
-            try {
-                val client = ai ?: Ollama4School.connect(getApplication<Application>()).also {
-                    it.setSystemPrompt("You are a patient tutor for middle-school students.")
-                    ai = it
-                }
-                client.askStream(question) { token -> answer += token }
-            } catch (e: IOException) {
-                answer = "Can't reach the AI server: ${e.message}"
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    fun stop() { ai?.cancel() }                          // the running ask ends with an IOException
-
-    fun newChat() {
-        ai?.reset()
-        answer = ""
-    }
-}
-```
-
-**ChatScreen.kt**
-
-```kotlin
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
-
-@Composable
-fun ChatScreen(vm: ChatViewModel = viewModel()) {
-    var question by remember { mutableStateOf("") }
-
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value = question,
-            onValueChange = { question = it },
-            label = { Text("Ask a question") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.ask(question) }, enabled = !vm.busy && question.isNotBlank()) { Text("Ask") }
-            OutlinedButton(onClick = vm::stop, enabled = vm.busy) { Text("Stop") }
-            OutlinedButton(onClick = vm::newChat, enabled = !vm.busy) { Text("New chat") }
-        }
-        Text(vm.answer, Modifier.weight(1f).verticalScroll(rememberScrollState()))
-    }
-}
-```
-
-Call it from `MainActivity`:
-
-```kotlin
-setContent {
-    MaterialTheme { Surface { ChatScreen() } }
-}
-```
-
-**Check:** type a question and tap **Ask**. The answer appears word by word; **Stop** cancels it and **New chat** clears the conversation.
-
 ## Stage 6: Stream, Stop and reset
-
-These are already part of the Compose example above. For Views:
 
 ```java
 // Show the answer while it is being written (callbacks arrive on a background thread)
