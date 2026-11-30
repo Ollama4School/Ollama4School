@@ -28,6 +28,11 @@ android {
     }
 }
 
+// Java 8 source/target keeps the library usable from any app (desugared down to minSdk 21).
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.add("-Xlint:-options")
+}
+
 dependencies {
     api("com.squareup.okhttp3:okhttp:4.12.0")
     api("com.google.code.gson:gson:2.11.0")
@@ -55,9 +60,9 @@ publishing {
                 }
                 developers {
                     developer {
-                        id.set("yojob")
-                        name.set("yojob")
-                        url.set("https://github.com/yojobama")
+                        id.set("Ollama4School")
+                        name.set("Ollama4School")
+                        url.set("https://github.com/Ollama4School")
                     }
                 }
                 scm {
