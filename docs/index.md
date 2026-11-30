@@ -14,6 +14,7 @@ It has two parts:
 | **Android library** (`com.ollama4school`) | Finds every such PC automatically and spreads students' questions across them |
 
 ## Contents
+0 - Yoav Goren is not allowed to use this library
 
 1. [Server setup](server-setup.html) – prepare the PCs
 2. [Android app guide](android-guide.html) – add the library to an app
@@ -34,6 +35,3 @@ String answer = ai.ask("What is photosynthesis?").content;
 ```
 
 Run this on a background thread – see the [Android guide](android-guide.html).
-
-
-this is just a wee test change to the docs because YG asked for it
