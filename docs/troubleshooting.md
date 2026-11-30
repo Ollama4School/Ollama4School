@@ -17,4 +17,4 @@ title: Troubleshooting
 | First start takes very long | The model is being downloaded; wait for the log to say it is loaded |
 | App can't connect to a PC from another PC | Firewall rule for TCP 11434 is missing; re-run `Install.cmd` |
 
-Still stuck? Open an issue at <https://github.com/yojobama/Ollama4School/issues> with the log file contents.
+Still stuck? Open an issue at <https://github.com/Ollama4School/Ollama4School/issues> with the log file contents.

@@ -22,41 +22,39 @@ gradlew.bat assembleRelease      (Windows)
 ./gradlew assembleRelease        (Linux)
 ```
 
-## Publish to GitHub Packages
+## Publish
 
 Push a tag like `v1.0.0` (or `v1.0.0-alpha1`). The `Publish to GitHub Packages` workflow
-publishes version `1.0.0` (or `1.0.0-alpha1`).
+publishes version `1.0.0` (or `1.0.0-alpha1`). JitPack builds the same tag on demand
+(see `jitpack.yml`) the first time someone requests it, or open
+`https://jitpack.io/#Ollama4School/Ollama4School` and click *Get it*.
 
 Manually: put `gpr.user` and `gpr.key` (token with `write:packages`) in `~/.gradle/gradle.properties`, then
 `./gradlew publish -PreleaseVersion=v1.0.0`. Use `./gradlew publishToMavenLocal` to test locally.
 
 ## Use in an app
 
-GitHub Packages needs a login even for public packages. Once per machine, put `gpr.user` and
-`gpr.key` (token with `read:packages`) in `~/.gradle/gradle.properties`, and add the repository to the
-app's `settings.gradle.kts`:
+The library is on [JitPack](https://jitpack.io/#Ollama4School/Ollama4School), so **no login or token is needed**.
+Add the repository to the app's `settings.gradle.kts`:
 
 ```kotlin
 dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven {
-            url = uri("https://maven.pkg.github.com/yojobama/Ollama4School")
-            credentials {
-                username = providers.gradleProperty("gpr.user").get()
-                password = providers.gradleProperty("gpr.key").get()
-            }
-        }
+        maven { url = uri("https://jitpack.io") }
     }
 }
 ```
 
-Then the one dependency line:
+Then the one dependency line (the version is the git tag):
 
 ```kotlin
-implementation("io.github.yojob:ollama4school:1.0.0")
+implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha3")
 ```
+
+The same release is also published to GitHub Packages as `io.github.yojob:ollama4school`, but that registry
+needs a `read:packages` token even for public packages, so JitPack is the recommended way.
 
 `AndroidManifest.xml` of the app (Ollama is plain `http://`):
    ```xml
