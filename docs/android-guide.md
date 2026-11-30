@@ -24,8 +24,7 @@ dependencies {
 }
 ```
 
-The version is the git tag of the release (including the `v`). Releases are also on GitHub Packages
-(`io.github.yojob:ollama4school`), but that registry requires a GitHub token even for public packages.
+The version is the git tag of the release (including the `v`).
 
 Or build it yourself from the `android` folder (JDK 17+, Android SDK):
 

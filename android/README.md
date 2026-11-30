@@ -24,13 +24,10 @@ gradlew.bat assembleRelease      (Windows)
 
 ## Publish
 
-Push a tag like `v1.0.0` (or `v1.0.0-alpha1`). The `Publish to GitHub Packages` workflow
-publishes version `1.0.0` (or `1.0.0-alpha1`). JitPack builds the same tag on demand
-(see `jitpack.yml`) the first time someone requests it, or open
-`https://jitpack.io/#Ollama4School/Ollama4School` and click *Get it*.
-
-Manually: put `gpr.user` and `gpr.key` (token with `write:packages`) in `~/.gradle/gradle.properties`, then
-`./gradlew publish -PreleaseVersion=v1.0.0`. Use `./gradlew publishToMavenLocal` to test locally.
+Push a tag like `v1.0.0` (or `v1.0.0-alpha1`). JitPack builds that tag on demand (see `jitpack.yml`)
+the first time someone requests it, or open `https://jitpack.io/#Ollama4School/Ollama4School`
+and click *Get it* to trigger the build and check the log. There is no CI publish step and no token to manage.
+Use `./gradlew publishToMavenLocal -PreleaseVersion=v1.0.0` to test locally.
 
 ## Use in an app
 
@@ -52,9 +49,6 @@ Then the one dependency line (the version is the git tag):
 ```kotlin
 implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha3")
 ```
-
-The same release is also published to GitHub Packages as `io.github.yojob:ollama4school`, but that registry
-needs a `read:packages` token even for public packages, so JitPack is the recommended way.
 
 `AndroidManifest.xml` of the app (Ollama is plain `http://`):
    ```xml
