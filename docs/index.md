@@ -6,6 +6,8 @@ title: Home
 
 Ollama4School lets students on Android phones and tablets chat with an AI that runs on **your own school PCs**. Nothing leaves the building, and no IP addresses are typed in.
 
+The latest version of this manual is at <https://ollama4school.gitbook.io/ollama4school>.
+
 It has two parts:
 
 | Part | What it is |
@@ -26,7 +28,7 @@ It has two parts:
 ## Quick start
 
 1. On each school PC, double-click `Install.cmd` and accept the admin prompt.
-2. Add the JitPack repository (no login needed) and `implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha3")` to your app (see the [Android guide](android-guide)).
+2. Add the JitPack repository (no login needed) and `implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha3")` to your app (see the [Android guide](android-guide.html), which walks through it stage by stage, including Jetpack Compose).
 3. In the app:
 
 ```java
