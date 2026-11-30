@@ -45,7 +45,7 @@ publishing {
                 name.set("Ollama4School")
                 description.set("Android client that finds Ollama PCs on the school network and balances questions across them.")
                 inceptionYear.set("2026")
-                url.set("https://github.com/yojobama/Ollama4School")
+                url.set("https://github.com/Ollama4School/Ollama4School")
                 licenses {
                     license {
                         name.set("The Apache License, Version 2.0")
@@ -61,9 +61,9 @@ publishing {
                     }
                 }
                 scm {
-                    url.set("https://github.com/yojobama/Ollama4School")
-                    connection.set("scm:git:git://github.com/yojobama/Ollama4School.git")
-                    developerConnection.set("scm:git:ssh://git@github.com/yojobama/Ollama4School.git")
+                    url.set("https://github.com/Ollama4School/Ollama4School")
+                    connection.set("scm:git:git://github.com/Ollama4School/Ollama4School.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/Ollama4School/Ollama4School.git")
                 }
             }
         }
@@ -71,7 +71,7 @@ publishing {
     repositories {
         maven {
             name = "GitHubPackages"
-            url = uri("https://maven.pkg.github.com/yojobama/Ollama4School")
+            url = uri("https://maven.pkg.github.com/Ollama4School/Ollama4School")
             credentials {
                 username = System.getenv("GITHUB_ACTOR") ?: providers.gradleProperty("gpr.user").orNull
                 password = System.getenv("GITHUB_TOKEN") ?: providers.gradleProperty("gpr.key").orNull
