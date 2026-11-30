@@ -99,4 +99,7 @@ Ollama4School.connect(ctx, "http://192.168.1.20:11434", "http://192.168.1.21:114
 - **Real phone** on the school Wi-Fi: use `connect(ctx)`.
 - **Emulator** cannot see LAN mDNS. If Ollama runs on your development PC use `connect(ctx, "http://10.0.2.2:11434")`.
 
+## even more testing
+to do even more testing install this on linux, macos, windows, and tempelOS, as they are all supported
+
 A full sample app is in the [examples](examples.html).
