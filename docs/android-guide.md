@@ -150,3 +150,9 @@ Ollama4School.connect(ctx, "http://192.168.1.20:11434", "http://192.168.1.21:114
 ```
 
 A full sample app is in the [examples](examples.html).
+
+## Using the library outside Android
+
+The dependency is an Android library (`.aar`), so it only resolves in an **Android** Gradle module (a project with the `com.android.application` or `com.android.library` plugin). A plain Java/Kotlin JVM project fails with *"No matching variant … library elements 'aar'"*.
+
+To try the load balancing from a desktop JVM, put `okhttp`, `gson` and the library's `classes.jar` (inside the `.aar`) on the classpath and use `OllamaPool` directly, as in `examples/ConsoleExample.java`. `Ollama4School.connect(context)` and automatic discovery need Android.

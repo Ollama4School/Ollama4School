@@ -12,6 +12,7 @@ title: Troubleshooting
 | Discovery fails on a PC in a "Public" network | mDNS is blocked on Public networks. Keep `-SetPrivateNetwork $true` or set the network to Private |
 | Works on a phone, not in the emulator | The emulator can't see LAN mDNS. Use a real phone or `http://10.0.2.2:11434` |
 | `Cleartext HTTP traffic not permitted` | Add `android:usesCleartextTraffic="true"` to `<application>` |
+| Gradle: `No matching variant of com.github.Ollama4School:Ollama4School ... library elements 'aar'` | The library is an Android library (`.aar`). Your project is a plain Java/Kotlin JVM project (`java` plugin, no Android plugin). Use it from an Android app module (`com.android.application`, `minSdk 21+`). To use it from a plain JVM project, see "Using the library outside Android" in the [Android guide](android-guide.html) |
 | `NetworkOnMainThreadException` | Every call blocks; run it on a background thread |
 | Answers are slow | Normal on CPU: 3–13 s per reply. Add more PCs, or use a smaller model |
 | First start takes very long | The model is being downloaded; wait for the log to say it is loaded |
