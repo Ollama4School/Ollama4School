@@ -4,11 +4,11 @@ title: Examples
 
 # Examples
 
-All files are in the [`examples`](https://github.com/yojobama/Ollama4School/tree/main/examples) folder.
+All files are in the [`examples`](https://github.com/Ollama4School/Ollama4School/tree/main/examples) folder.
 
 ## Complete chat screen
 
-[`ChatActivity.java`](https://github.com/yojobama/Ollama4School/blob/main/examples/ChatActivity.java), [`activity_chat.xml`](https://github.com/yojobama/Ollama4School/blob/main/examples/activity_chat.xml) and [`AndroidManifest.xml`](https://github.com/yojobama/Ollama4School/blob/main/examples/AndroidManifest.xml) form a working chat app: it discovers the PCs, streams answers, and has Stop and New chat buttons.
+[`ChatActivity.java`](https://github.com/Ollama4School/Ollama4School/blob/main/examples/ChatActivity.java), [`activity_chat.xml`](https://github.com/Ollama4School/Ollama4School/blob/main/examples/activity_chat.xml) and [`AndroidManifest.xml`](https://github.com/Ollama4School/Ollama4School/blob/main/examples/AndroidManifest.xml) form a working chat app: it discovers the PCs, streams answers, and has Stop and New chat buttons.
 
 Core of it:
 
@@ -24,7 +24,7 @@ client.askStream(question, new OllamaOkHttpClient.StreamListener() {
 
 ## Snippets
 
-[`Snippets.java`](https://github.com/yojobama/Ollama4School/blob/main/examples/Snippets.java) contains:
+[`Snippets.java`](https://github.com/Ollama4School/Ollama4School/blob/main/examples/Snippets.java) contains:
 
 **Hint-only math tutor**
 ```java
@@ -58,7 +58,7 @@ ai.setModel("lfm2.5:24b");   // must be installed on the PCs (-Model)
 
 ## Desktop test without Android
 
-[`ConsoleExample.java`](https://github.com/yojobama/Ollama4School/blob/main/examples/ConsoleExample.java) uses `OllamaPool` directly from a normal JVM:
+[`ConsoleExample.java`](https://github.com/Ollama4School/Ollama4School/blob/main/examples/ConsoleExample.java) uses `OllamaPool` directly from a normal JVM:
 
 ```
 java ConsoleExample http://192.168.1.20:11434 http://192.168.1.21:11434

@@ -6,8 +6,7 @@ title: Android app guide
 
 ## 1. Add the library
 
-The library is hosted on GitHub Packages, which needs a login even for public packages. Once per machine, add
-`gpr.user` (GitHub username) and `gpr.key` (token with `read:packages`) to `~/.gradle/gradle.properties`.
+The library is published through [JitPack](https://jitpack.io/#Ollama4School/Ollama4School), which needs **no login or token**. Add the repository and the dependency:
 
 ```kotlin
 // settings.gradle.kts
@@ -15,21 +14,18 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven {
-            url = uri("https://maven.pkg.github.com/yojobama/Ollama4School")
-            credentials {
-                username = providers.gradleProperty("gpr.user").get()
-                password = providers.gradleProperty("gpr.key").get()
-            }
-        }
+        maven { url = uri("https://jitpack.io") }
     }
 }
 
 // app/build.gradle.kts
 dependencies {
-    implementation("io.github.yojob:ollama4school:1.0.0")
+    implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha3")
 }
 ```
+
+The version is the git tag of the release (including the `v`). Releases are also on GitHub Packages
+(`io.github.yojob:ollama4school`), but that registry requires a GitHub token even for public packages.
 
 Or build it yourself from the `android` folder (JDK 17+, Android SDK):
 
