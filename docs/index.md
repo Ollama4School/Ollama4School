@@ -25,7 +25,7 @@ It has two parts:
 ## Quick start
 
 1. On each school PC, double-click `Install.cmd` and accept the admin prompt.
-2. Add `implementation("io.github.yojob:ollama4school:1.0.0")` to your app.
+2. Add the GitHub Packages repository and `implementation("io.github.yojob:ollama4school:1.0.0")` to your app (see the [Android guide](android-guide)).
 3. In the app:
 
 ```java

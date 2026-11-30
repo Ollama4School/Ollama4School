@@ -6,7 +6,25 @@ title: Android app guide
 
 ## 1. Add the library
 
+The library is hosted on GitHub Packages, which needs a login even for public packages. Once per machine, add
+`gpr.user` (GitHub username) and `gpr.key` (token with `read:packages`) to `~/.gradle/gradle.properties`.
+
 ```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url = uri("https://maven.pkg.github.com/yojobama/Ollama4School")
+            credentials {
+                username = providers.gradleProperty("gpr.user").get()
+                password = providers.gradleProperty("gpr.key").get()
+            }
+        }
+    }
+}
+
 // app/build.gradle.kts
 dependencies {
     implementation("io.github.yojob:ollama4school:1.0.0")

@@ -22,14 +22,37 @@ gradlew.bat assembleRelease      (Windows)
 ./gradlew assembleRelease        (Linux)
 ```
 
-## Publish to Maven Central
+## Publish to GitHub Packages
 
-1. Verify your namespace in the Central Portal and set `group` in `build.gradle.kts`; fix the POM URLs.
-2. Put `mavenCentralUsername`, `mavenCentralPassword`, `signingInMemoryKey`,
-   `signingInMemoryKeyPassword` in `~/.gradle/gradle.properties`.
-3. `./gradlew publishAndReleaseToMavenCentral` (or `publishToMavenCentral` to release manually).
+Push a tag like `v1.0.0` (or `v1.0.0-alpha1`). The `Publish to GitHub Packages` workflow
+publishes version `1.0.0` (or `1.0.0-alpha1`).
+
+Manually: put `gpr.user` and `gpr.key` (token with `write:packages`) in `~/.gradle/gradle.properties`, then
+`./gradlew publish -PreleaseVersion=v1.0.0`. Use `./gradlew publishToMavenLocal` to test locally.
 
 ## Use in an app
+
+GitHub Packages needs a login even for public packages. Once per machine, put `gpr.user` and
+`gpr.key` (token with `read:packages`) in `~/.gradle/gradle.properties`, and add the repository to the
+app's `settings.gradle.kts`:
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url = uri("https://maven.pkg.github.com/yojobama/Ollama4School")
+            credentials {
+                username = providers.gradleProperty("gpr.user").get()
+                password = providers.gradleProperty("gpr.key").get()
+            }
+        }
+    }
+}
+```
+
+Then the one dependency line:
 
 ```kotlin
 implementation("io.github.yojob:ollama4school:1.0.0")
