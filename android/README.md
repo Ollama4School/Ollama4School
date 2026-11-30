@@ -42,7 +42,7 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven {
-            url = uri("https://maven.pkg.github.com/yojobama/Ollama4School")
+            url = uri("https://maven.pkg.github.com/Ollama4School/Ollama4School")
             credentials {
                 username = providers.gradleProperty("gpr.user").get()
                 password = providers.gradleProperty("gpr.key").get()
