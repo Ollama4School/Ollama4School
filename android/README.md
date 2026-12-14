@@ -15,7 +15,7 @@ students' questions across them. No IP addresses need to be typed in.
 ## Build (Windows and Linux)
 
 Needs JDK 17+ and the Android SDK (`ANDROID_HOME` or `local.properties` with `sdk.dir=...`).
-One-time, if `gradlew` is missing: install Gradle and run `gradle wrapper --gradle-version 8.10.2`.
+One-time, if `gradlew` is missing: install Gradle and run `gradle wrapper --gradle-version 9.4.1`.
 
 ```
 gradlew.bat assembleRelease      (Windows)

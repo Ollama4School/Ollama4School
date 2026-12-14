@@ -18,7 +18,7 @@ Follow the stages in order. Each stage ends with a **Check** so you know it work
 
 ## Stage 1: Prerequisites
 
-- At least one school PC set up as in [Server setup](server-setup.html). **Check:** `curl http://<pc-ip>:11434/api/version` prints a version.
+- At least one school PC set up as in [Server setup](server-setup.md). **Check:** `curl http://<pc-ip>:11434/api/version` prints a version.
 - Android Studio (any recent version) with an app project.
 - App `minSdk` 21 or higher (the library requires it).
 - An internet connection on your development machine for the first Gradle sync.
@@ -82,11 +82,11 @@ Click **Sync Project with Gradle Files**.
 
 **Check:** the sync succeeds, and `import com.ollama4school.Ollama4School` is no longer red in a Java or Kotlin file. The first time a version is requested JitPack may need up to a few minutes to build it; if the sync fails with "Could not find", wait a minute and sync again.
 
-Prefer to build it yourself? Run `./gradlew publishToMavenLocal` in the `android` folder (JDK 17+, Android SDK), add `mavenLocal()` to your repositories and use `io.github.yojob:ollama4school:<version>` instead.
+Prefer to build it yourself? Run `./gradlew publishToMavenLocal -PreleaseVersion=v1.0.0` in the `android` folder (JDK 17+, Android SDK), add `mavenLocal()` to your repositories, and use `io.github.yojob:ollama4school:1.0.0` instead (without `-PreleaseVersion`, it publishes `1.0.0-SNAPSHOT`).
 
 ## Stage 4: Allow network access (manifest)
 
-In **`app/src/main/AndroidManifest.xml`** the app needs the internet permission, and Ollama uses plain `http://`, so cleartext traffic must be allowed:
+In **`app/src/main/AndroidManifest.xml`**, Ollama uses plain `http://`, so cleartext traffic must be allowed:
 
 ```xml
 <uses-permission android:name="android.permission.INTERNET" />
@@ -96,7 +96,7 @@ In **`app/src/main/AndroidManifest.xml`** the app needs the internet permission,
     ... >
 ```
 
-The library adds its other permissions (network state and multicast, used for discovery) automatically.
+The library merges its required permissions (`INTERNET`, network state, and multicast, used for discovery) automatically.
 
 **Check:** the app still builds and starts.
 
@@ -120,7 +120,7 @@ io.execute(() -> {
 });
 ```
 
-**Check:** on a phone connected to the school Wi-Fi, the answer appears after a few seconds. If you see "Can't reach the AI server", see [Troubleshooting](troubleshooting.html).
+**Check:** on a phone connected to the school Wi-Fi, the answer appears after a few seconds. If you see "Can't reach the AI server", see [Troubleshooting](troubleshooting.md).
 
 ## Stage 6: Stream, Stop and reset
 
@@ -149,7 +149,7 @@ ai.reset();
 Ollama4School.connect(ctx, "http://192.168.1.20:11434", "http://192.168.1.21:11434");
 ```
 
-A full sample app is in the [examples](examples.html).
+A full sample app is in the [examples](examples.md).
 
 ## Using the library outside Android
 

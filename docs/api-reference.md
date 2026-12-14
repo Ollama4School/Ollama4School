@@ -32,7 +32,7 @@ Talks to a single PC.
 - `Reply` – `content` (answer) and `thinking` (reasoning)
 - `Message` – `Message.system/user/assistant(text)`
 - `StreamListener` – `onContent(String)`, optional `onThinking(String)`
-- `version()`, `chat(model, messages)`, `chatStream(model, messages, listener)`, `generate(model, prompt)`, `cancel()`
+- `version()`, `chat(model, messages)`, `chatStream(model, messages, listener)`, `generate(model, prompt)`, `cancel()`, `setThink(Boolean)`
 
 ## OllamaPool
 

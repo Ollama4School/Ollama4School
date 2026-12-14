@@ -16,19 +16,18 @@ It has two parts:
 | **Android library** (`com.ollama4school`) | Finds every such PC automatically and spreads students' questions across them |
 
 ## Contents
-0 - Yoav Goren is not allowed to use this library
 
-1. [Server setup](server-setup.html) – prepare the PCs
-2. [Android app guide](android-guide.html) – add the library to an app
-3. [API reference](api-reference.html) – every class and method
-4. [Examples](examples.html) – ready-to-copy code
-5. [How it works](how-it-works.html) – discovery and load balancing
-6. [Troubleshooting](troubleshooting.html)
+1. [Server setup](server-setup.md) – prepare the PCs
+2. [Android app guide](android-guide.md) – add the library to an app
+3. [API reference](api-reference.md) – every class and method
+4. [Examples](examples.md) – ready-to-copy code
+5. [How it works](how-it-works.md) – discovery and load balancing
+6. [Troubleshooting](troubleshooting.md)
 
 ## Quick start
 
 1. On each school PC, double-click `Install.cmd` and accept the admin prompt.
-2. Add the JitPack repository (no login needed) and `implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha3")` to your app (see the [Android guide](android-guide.html), which walks through it stage by stage).
+2. Add the JitPack repository (no login needed) and `implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha3")` to your app (see the [Android guide](android-guide.md), which walks through it stage by stage).
 3. In the app:
 
 ```java
@@ -36,4 +35,4 @@ Ollama4School ai = Ollama4School.connect(context);
 String answer = ai.ask("What is photosynthesis?").content;
 ```
 
-Run this on a background thread – see the [Android guide](android-guide.html).
+Run this on a background thread – see the [Android guide](android-guide.md).
