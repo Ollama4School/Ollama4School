@@ -27,7 +27,7 @@ It has two parts:
 ## Quick start
 
 1. On each school PC, double-click `Install.cmd` and accept the admin prompt.
-2. Add the JitPack repository (no login needed) and `implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha6")` to your app (see the [Android guide](android-guide.md), which walks through it stage by stage).
+2. Add the JitPack repository (no login needed) and `implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha7")` to your app (see the [Android guide](android-guide.md), which walks through it stage by stage).
 3. In the app:
 
 ```java

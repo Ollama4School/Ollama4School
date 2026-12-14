@@ -11,6 +11,7 @@ import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.net.Socket;
 import java.net.URL;
@@ -58,7 +59,8 @@ public final class Ollama4School {
     public static final String DEFAULT_MODEL = "lfm2.5:8b";
     private static final long DISCOVERY_WINDOW_MS = 5000;
     private static final int QUICK_CHECK_TIMEOUT_MS = 2000;
-    private static final int SUBNET_PROBE_TIMEOUT_MS = 800;
+    private static final int SUBNET_PROBE_TIMEOUT_MS = 450;
+    private static final int MIN_SCAN_PREFIX = 20; // cap scan at /20 (4,094 hosts)
     private static final int DEFAULT_PORT = 11434;
     private static final String PREFS = "ollama4school";
 
@@ -212,16 +214,21 @@ public final class Ollama4School {
         return found;
     }
 
-    /** Parallel TCP probe of the device's /24 subnet on port 11434 when mDNS is filtered. */
+    /** Parallel TCP probe of the device's local subnet (up to /20) on port 11434 when mDNS is filtered. */
     private static List<String> scanLocalSubnet() {
-        List<String> prefixes = localIpv4Prefixes();
-        if (prefixes.isEmpty()) return Collections.emptyList();
+        List<int[]> ranges = localIpv4Ranges();
+        if (ranges.isEmpty()) return Collections.emptyList();
 
-        ExecutorService exec = Executors.newFixedThreadPool(64);
+        ExecutorService exec = Executors.newFixedThreadPool(128);
         List<Future<String>> futures = new ArrayList<>();
-        for (String prefix : prefixes) {
-            for (int host = 1; host <= 254; host++) {
-                final String ip = prefix + "." + host;
+        for (int[] range : ranges) {
+            int start = range[0];
+            int end = range[1];
+            for (int addr = start; addr <= end; addr++) {
+                final String ip = ((addr >>> 24) & 0xFF) + "."
+                        + ((addr >>> 16) & 0xFF) + "."
+                        + ((addr >>> 8) & 0xFF) + "."
+                        + (addr & 0xFF);
                 futures.add(exec.submit(new Callable<String>() {
                     @Override public String call() {
                         try (Socket sock = new Socket()) {
@@ -247,29 +254,32 @@ public final class Ollama4School {
         return found;
     }
 
-    private static List<String> localIpv4Prefixes() {
-        List<String> prefixes = new ArrayList<>();
+    private static List<int[]> localIpv4Ranges() {
+        List<int[]> ranges = new ArrayList<>();
         try {
             Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
             while (ifaces != null && ifaces.hasMoreElements()) {
                 NetworkInterface ni = ifaces.nextElement();
                 if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
-                Enumeration<InetAddress> addrs = ni.getInetAddresses();
-                while (addrs.hasMoreElements()) {
-                    InetAddress addr = addrs.nextElement();
+                for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                    InetAddress addr = ia.getAddress();
                     if (addr instanceof Inet4Address && !addr.isLoopbackAddress() && addr.isSiteLocalAddress()) {
-                        String host = addr.getHostAddress();
-                        int lastDot = host.lastIndexOf('.');
-                        if (lastDot > 0) {
-                            String prefix = host.substring(0, lastDot);
-                            if (!prefixes.contains(prefix)) prefixes.add(prefix);
+                        int prefix = Math.max(MIN_SCAN_PREFIX, Math.min(30, ia.getNetworkPrefixLength()));
+                        byte[] b = addr.getAddress();
+                        int ip = ((b[0] & 0xFF) << 24) | ((b[1] & 0xFF) << 16)
+                                | ((b[2] & 0xFF) << 8) | (b[3] & 0xFF);
+                        int mask = prefix == 0 ? 0 : (0xFFFFFFFF << (32 - prefix));
+                        int net = ip & mask;
+                        int bcast = net | ~mask;
+                        if (bcast - net >= 2) {
+                            ranges.add(new int[]{net + 1, bcast - 1});
                         }
                     }
                 }
             }
         } catch (IOException ignored) {
         }
-        return prefixes;
+        return ranges;
     }
 
     private static void remember(Context context, List<String> urls) {
