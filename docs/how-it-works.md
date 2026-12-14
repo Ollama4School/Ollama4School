@@ -6,7 +6,7 @@ title: How it works
 
 ## Discovery
 
-Each server PC announces itself over mDNS/DNS-SD as `OLLAMA_SERVER-<COMPUTERNAME>._ollama._tcp` on port 11434, with the model name in its TXT record. `Ollama4School.connect` listens for about 3 seconds with Android's `NsdManager`, and also tries PCs that worked last time.
+Each server PC announces itself over mDNS/DNS-SD as `OLLAMA_SERVER-<COMPUTERNAME>._ollama._tcp` on port 11434, with the model name in its TXT record. `Ollama4School.connect` listens for about 5 seconds with Android's `NsdManager`, and also tries PCs that worked last time.
 
 ## Load balancing
 

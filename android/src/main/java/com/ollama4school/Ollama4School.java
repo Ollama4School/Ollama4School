@@ -46,7 +46,7 @@ import java.util.Set;
 public final class Ollama4School {
 
     public static final String DEFAULT_MODEL = "lfm2.5:8b";
-    private static final long DISCOVERY_WINDOW_MS = 3000;
+    private static final long DISCOVERY_WINDOW_MS = 5000;
     private static final int QUICK_CHECK_TIMEOUT_MS = 2000;
     private static final String PREFS = "ollama4school";
 

@@ -47,7 +47,7 @@ dependencyResolutionManagement {
 Then the one dependency line (the version is the git tag):
 
 ```kotlin
-implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha3")
+implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha5")
 ```
 
 `AndroidManifest.xml` of the app (Ollama is plain `http://`):
@@ -64,7 +64,7 @@ ExecutorService io = Executors.newSingleThreadExecutor();
 
 io.execute(() -> {
     try {
-        Ollama4School ai = Ollama4School.connect(this);   // finds all PCs (~3 s)
+        Ollama4School ai = Ollama4School.connect(this);   // finds all PCs (~5 s)
         ai.setSystemPrompt("You are a patient tutor for middle-school students.");
 
         // Whole answer at once

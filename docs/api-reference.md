@@ -10,7 +10,7 @@ Package `com.ollama4school`. All network methods block and throw `IOException`.
 
 | Member | Description |
 |---|---|
-| `static connect(Context)` | Discovers all PCs (mDNS, ~3 s) plus remembered PCs that still answer |
+| `static connect(Context)` | Discovers all PCs (mDNS, ~5 s) plus remembered PCs that still answer |
 | `static connect(Context, String... urls)` | Uses only the given PCs, e.g. `http://192.168.1.20:11434` |
 | `refreshServers(Context)` | Searches again, keeps the conversation |
 | `static forgetServers(Context)` | Clears remembered PCs |
