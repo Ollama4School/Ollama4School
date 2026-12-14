@@ -14,10 +14,25 @@ Do this once on every PC that should answer questions. More PCs means more stude
 
 ## Install
 
+### Option A: Windows Installer (`.msi`) — recommended
+
+1. Download **`Ollama4School.msi`** from the [latest GitHub Release](https://github.com/Ollama4School/Ollama4School/releases/latest).
+2. Double-click **`Ollama4School.msi`** and accept the administrator prompt (if Windows SmartScreen appears, click **More info → Run anyway**).
+
+For school IT / bulk silent deployment (GPO, Intune, or script):
+
+```powershell
+msiexec /i Ollama4School.msi /qn
+# Optional custom model or service name:
+msiexec /i Ollama4School.msi /qn MODEL=lfm2.5:24b SERVICENAME=CLASSROOM_AI
+```
+
+### Option B: Script install
+
 1. Copy the repository folder to the PC.
 2. Double-click **`Install.cmd`** and accept the administrator prompt.
 
-This copies the script to `C:\Ollama4School` and registers a scheduled task named `Ollama4School` that runs at every boot as SYSTEM – no one needs to log in.
+Both methods copy `OllamaServer.ps1` to `C:\Ollama4School` and register a scheduled task named `Ollama4School` that runs at every boot as SYSTEM – no one needs to log in.
 
 On each boot the script:
 

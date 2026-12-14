@@ -3,7 +3,8 @@
 Private AI for schools: Windows PCs run [Ollama](https://ollama.com) and announce themselves on the Wi-Fi; Android apps find them automatically and spread students' questions across them.
 
 - **Manual:** https://ollama4school.gitbook.io/ollama4school
-- `OllamaServer.ps1` / `Install.cmd` – server installer
+- **Windows Server Installer:** Download `Ollama4School.msi` from [Releases](https://github.com/Ollama4School/Ollama4School/releases/latest) (or run `Install.cmd` / `OllamaServer.ps1`)
+- [`installer/`](installer) – WiX `.msi` installer source
 - [`android/`](android) – Java library
 - [`examples/`](examples) – sample chat app and code snippets
 - [`docs/`](docs) – manual source (synced to GitBook)

@@ -20,3 +20,7 @@ gradle-app.setting
 # JDT-specific (Eclipse Java Development Tools)
 .classpath
 /.idea/
+
+# Windows installer build outputs
+*.msi
+*.wixpdb
