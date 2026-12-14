@@ -200,18 +200,18 @@ public final class Ollama4School {
                 found.add(new OllamaServerFinder.Server(null, u, null));
             }
         }
-        if (found.size() < 2) {
-            for (String u : scanLocalSubnet()) {
-                if (urls.add(u)) {
-                    found.add(new OllamaServerFinder.Server(null, u, null));
-                }
-            }
-        }
         if (found.isEmpty() && isEmulator()) {
             String emuUrl = "http://10.0.2.2:" + DEFAULT_PORT;
             if (isReachable(emuUrl)) {
                 urls.add(emuUrl);
                 found.add(new OllamaServerFinder.Server(null, emuUrl, null));
+            }
+        }
+        if (found.isEmpty() || (!isEmulator() && found.size() < 2)) {
+            for (String u : scanLocalSubnet()) {
+                if (urls.add(u)) {
+                    found.add(new OllamaServerFinder.Server(null, u, null));
+                }
             }
         }
         if (found.isEmpty()) {

@@ -69,14 +69,14 @@ Open **`app/build.gradle.kts`** and add one line to `dependencies`:
 
 ```kotlin
 dependencies {
-    implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha9")
+    implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha10")
     // ...your other dependencies
 }
 ```
 
 - The version is the git tag of the release, **including the `v`**. See the [releases](https://github.com/Ollama4School/Ollama4School/tags) for the newest one.
-- Groovy DSL: `implementation 'com.github.Ollama4School:Ollama4School:v1.0.0-alpha9'`
-- Version catalog (`gradle/libs.versions.toml`): add `ollama4school = { module = "com.github.Ollama4School:Ollama4School", version = "v1.0.0-alpha9" }` under `[libraries]` and use `implementation(libs.ollama4school)`.
+- Groovy DSL: `implementation 'com.github.Ollama4School:Ollama4School:v1.0.0-alpha10'`
+- Version catalog (`gradle/libs.versions.toml`): add `ollama4school = { module = "com.github.Ollama4School:Ollama4School", version = "v1.0.0-alpha10" }` under `[libraries]` and use `implementation(libs.ollama4school)`.
 - OkHttp and Gson come along automatically; do not add them yourself.
 
 Click **Sync Project with Gradle Files**.
