@@ -47,7 +47,7 @@ dependencyResolutionManagement {
 Then the one dependency line (the version is the git tag):
 
 ```kotlin
-implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha7")
+implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha8")
 ```
 
 `AndroidManifest.xml` of the app (Ollama is plain `http://`):

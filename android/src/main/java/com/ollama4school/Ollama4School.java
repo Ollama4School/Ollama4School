@@ -207,6 +207,13 @@ public final class Ollama4School {
                 }
             }
         }
+        if (found.isEmpty() && isEmulator()) {
+            String emuUrl = "http://10.0.2.2:" + DEFAULT_PORT;
+            if (isReachable(emuUrl)) {
+                urls.add(emuUrl);
+                found.add(new OllamaServerFinder.Server(null, emuUrl, null));
+            }
+        }
         if (found.isEmpty()) {
             throw new IOException("No Ollama server found on this network (is the phone on the "
                     + "same Wi-Fi as the PCs?)", discoveryError);
@@ -288,6 +295,13 @@ public final class Ollama4School {
 
     private static SharedPreferences prefs(Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static boolean isEmulator() {
+        String fp = android.os.Build.FINGERPRINT;
+        String model = android.os.Build.MODEL;
+        return (fp != null && (fp.startsWith("generic") || fp.startsWith("unknown") || fp.contains("emulator")))
+                || (model != null && (model.contains("google_sdk") || model.contains("Emulator") || model.contains("Android SDK")));
     }
 
     /** Fast check (2 s) that an Ollama server answers at url. */
