@@ -3,6 +3,7 @@ package com.ollama4school;
 import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Looper;
 
@@ -83,6 +84,15 @@ public final class OllamaServerFinder {
         }
         NsdManager nsd = (NsdManager) context.getApplicationContext()
                 .getSystemService(Context.NSD_SERVICE);
+        WifiManager wifi = (WifiManager) context.getApplicationContext()
+                .getSystemService(Context.WIFI_SERVICE);
+        WifiManager.MulticastLock lock = wifi != null
+                ? wifi.createMulticastLock("Ollama4School-mDNS")
+                : null;
+        if (lock != null) {
+            lock.setReferenceCounted(false);
+            try { lock.acquire(); } catch (SecurityException ignored) { lock = null; }
+        }
         Search s = new Search(nsd, wantedName, stopAtFirst);
         try {
             nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, s);
@@ -100,6 +110,9 @@ public final class OllamaServerFinder {
             throw new IOException("Interrupted while searching for Ollama servers", e);
         } finally {
             s.stop();
+            if (lock != null && lock.isHeld()) {
+                try { lock.release(); } catch (RuntimeException ignored) { }
+            }
         }
     }
 

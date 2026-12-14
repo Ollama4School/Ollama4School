@@ -8,13 +8,23 @@ import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Enumeration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * Connects an Android app to every Ollama PC on the network that runs OllamaServer.ps1,
@@ -48,6 +58,8 @@ public final class Ollama4School {
     public static final String DEFAULT_MODEL = "lfm2.5:8b";
     private static final long DISCOVERY_WINDOW_MS = 5000;
     private static final int QUICK_CHECK_TIMEOUT_MS = 2000;
+    private static final int SUBNET_PROBE_TIMEOUT_MS = 800;
+    private static final int DEFAULT_PORT = 11434;
     private static final String PREFS = "ollama4school";
 
     private final OllamaPool pool;
@@ -85,6 +97,7 @@ public final class Ollama4School {
             if (isReachable(url)) urls.add(url);
         }
         if (urls.isEmpty()) throw new IOException("None of " + Arrays.toString(serverUrls) + " answers");
+        remember(context, urls);
         return new Ollama4School(urls, pickModel(urls.get(0)));
     }
 
@@ -167,7 +180,7 @@ public final class Ollama4School {
         return msgs;
     }
 
-    /** mDNS discovery plus remembered PCs that still answer, without duplicates. */
+    /** mDNS discovery plus remembered PCs and a /24 LAN fallback when mDNS is blocked or partial. */
     private static List<OllamaServerFinder.Server> discover(Context context) throws IOException {
         List<OllamaServerFinder.Server> found = new ArrayList<>();
         Set<String> urls = new LinkedHashSet<>();
@@ -185,11 +198,78 @@ public final class Ollama4School {
                 found.add(new OllamaServerFinder.Server(null, u, null));
             }
         }
+        if (found.size() < 2) {
+            for (String u : scanLocalSubnet()) {
+                if (urls.add(u)) {
+                    found.add(new OllamaServerFinder.Server(null, u, null));
+                }
+            }
+        }
         if (found.isEmpty()) {
             throw new IOException("No Ollama server found on this network (is the phone on the "
                     + "same Wi-Fi as the PCs?)", discoveryError);
         }
         return found;
+    }
+
+    /** Parallel TCP probe of the device's /24 subnet on port 11434 when mDNS is filtered. */
+    private static List<String> scanLocalSubnet() {
+        List<String> prefixes = localIpv4Prefixes();
+        if (prefixes.isEmpty()) return Collections.emptyList();
+
+        ExecutorService exec = Executors.newFixedThreadPool(64);
+        List<Future<String>> futures = new ArrayList<>();
+        for (String prefix : prefixes) {
+            for (int host = 1; host <= 254; host++) {
+                final String ip = prefix + "." + host;
+                futures.add(exec.submit(new Callable<String>() {
+                    @Override public String call() {
+                        try (Socket sock = new Socket()) {
+                            sock.connect(new InetSocketAddress(ip, DEFAULT_PORT), SUBNET_PROBE_TIMEOUT_MS);
+                            String url = "http://" + ip + ":" + DEFAULT_PORT;
+                            return isReachable(url) ? url : null;
+                        } catch (IOException e) {
+                            return null;
+                        }
+                    }
+                }));
+            }
+        }
+        List<String> found = new ArrayList<>();
+        for (Future<String> f : futures) {
+            try {
+                String url = f.get();
+                if (url != null) found.add(url);
+            } catch (Exception ignored) {
+            }
+        }
+        exec.shutdownNow();
+        return found;
+    }
+
+    private static List<String> localIpv4Prefixes() {
+        List<String> prefixes = new ArrayList<>();
+        try {
+            Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                NetworkInterface ni = ifaces.nextElement();
+                if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
+                Enumeration<InetAddress> addrs = ni.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress addr = addrs.nextElement();
+                    if (addr instanceof Inet4Address && !addr.isLoopbackAddress() && addr.isSiteLocalAddress()) {
+                        String host = addr.getHostAddress();
+                        int lastDot = host.lastIndexOf('.');
+                        if (lastDot > 0) {
+                            String prefix = host.substring(0, lastDot);
+                            if (!prefixes.contains(prefix)) prefixes.add(prefix);
+                        }
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+        }
+        return prefixes;
     }
 
     private static void remember(Context context, List<String> urls) {
