@@ -6,7 +6,8 @@ Private AI for schools: Windows PCs run [Ollama](https://ollama.com) and announc
 - **Windows Server Installer:** Download `Ollama4School.msi` from [Releases](https://github.com/Ollama4School/Ollama4School/releases/latest) (or run `Install.cmd` / `OllamaServer.ps1`)
 - [`installer/`](installer) – WiX `.msi` installer source
 - [`android/`](android) – Java library
-- [`examples/`](examples) – sample chat app and code snippets
+- [`examples/`](examples) – sample chat screen and code snippets
+- **[`Ollama4SchoolApp`](https://github.com/Ollama4School/Ollama4SchoolApp)** – full Android chat app built with this library (auto-discovery, load balancing, streaming with collapsible thinking tabs, saved chat history, and custom system prompts)
 - [`docs/`](docs) – manual source (synced to GitBook)
 
 ## Add the library to an Android app

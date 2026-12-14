@@ -6,6 +6,10 @@ title: Examples
 
 All files are in the [`examples`](https://github.com/Ollama4School/Ollama4School/tree/main/examples) folder.
 
+## Complete Android app
+
+Looking for a full working project? Check out **[Ollama4SchoolApp](https://github.com/Ollama4School/Ollama4SchoolApp)** — a complete Android chat app built with the `Ollama4School` library, featuring automatic school-PC discovery, load balancing, streaming answers with collapsible thinking tabs, saved chat history, and customizable system prompts.
+
 ## Complete chat screen
 
 [`ChatActivity.java`](https://github.com/Ollama4School/Ollama4School/blob/main/examples/ChatActivity.java), [`activity_chat.xml`](https://github.com/Ollama4School/Ollama4School/blob/main/examples/activity_chat.xml) and [`AndroidManifest.xml`](https://github.com/Ollama4School/Ollama4School/blob/main/examples/AndroidManifest.xml) form a working chat app: it discovers the PCs, streams answers, and has Stop and New chat buttons.
