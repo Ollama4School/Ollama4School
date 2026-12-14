@@ -18,9 +18,8 @@ Follow the stages in order. Each stage ends with a **Check** so you know it work
 
 ## Stage 1: Prerequisites
 
-- At least one school PC set up as in [Server setup](server-setup.md). **Check:** `curl http://<pc-ip>:11434/api/version` prints a version.
-- Android Studio (any recent version) with an app project.
-- App `minSdk` 21 or higher (the library requires it).
+- At least one school PC set up as in [Server setup](server-setup.md). **Check:** open `http://<pc-ip>:11434/api/version` in a browser (or run `curl http://<pc-ip>:11434/api/version`) — you should see a JSON version number.
+- Android Studio (any recent version). When creating a new project, choose **Empty Views Activity**, language **Java**, and **Minimum SDK 21** (or higher). *(Do not pick the default Jetpack Compose template if you are following the Java code below.)*
 - An internet connection on your development machine for the first Gradle sync.
 
 No account, login or token is needed to download the library.
@@ -28,6 +27,8 @@ No account, login or token is needed to download the library.
 ## Stage 2: Add the JitPack repository
 
 The library is published through [JitPack](https://jitpack.io/#Ollama4School/Ollama4School), which builds it straight from the GitHub release tag.
+
+> **Which Gradle files do I have?** Look in the left sidebar under **Gradle Scripts**: if your files end in `.kts` (`settings.gradle.kts`, `build.gradle.kts`), use the Kotlin DSL snippets below. If they do not end in `.kts` (`settings.gradle`, `build.gradle`), use the Groovy DSL snippets. If you see `libs.versions.toml`, use the Version catalog option in Stage 3.
 
 Open **`settings.gradle.kts`** (project root) and add the `maven` line inside `dependencyResolutionManagement`:
 
@@ -86,7 +87,7 @@ Prefer to build it yourself? Run `./gradlew publishToMavenLocal -PreleaseVersion
 
 ## Stage 4: Allow network access (manifest)
 
-In **`app/src/main/AndroidManifest.xml`**, Ollama uses plain `http://`, so cleartext traffic must be allowed:
+In **`app/src/main/AndroidManifest.xml`**, allow plain `http://` connections on the school Wi-Fi (`usesCleartextTraffic="true"`):
 
 ```xml
 <uses-permission android:name="android.permission.INTERNET" />
@@ -96,21 +97,42 @@ In **`app/src/main/AndroidManifest.xml`**, Ollama uses plain `http://`, so clear
     ... >
 ```
 
-The library merges its required permissions (`INTERNET`, network state, and multicast, used for discovery) automatically.
+The library merges its required permissions (`INTERNET`, network state, and multicast, used for automatic PC discovery) automatically.
 
 **Check:** the app still builds and starts.
 
 ## Stage 5: Connect and ask
 
-All library calls **block** until the AI answers, so never call them on the main thread. Connect once (for example when the screen opens) and reuse the `Ollama4School` object.
+Android blocks network calls on the main (UI) thread, and crashes if you update a `TextView` from a background thread. Because every library call **blocks** until the AI answers:
+- Run `connect`, `ask`, and `askStream` inside `io.execute(...)` (a background thread).
+- Update the screen inside `runOnUiThread(...)`.
+
+Store `io` and `ai` as fields on your `Activity` so you can connect once in `onCreate` and reuse `ai` when buttons are clicked (see [`ChatActivity.java`](https://github.com/Ollama4School/Ollama4School/blob/main/examples/ChatActivity.java) for a full example):
+
+<details>
+<summary>Imports for <code>MainActivity.java</code></summary>
 
 ```java
-ExecutorService io = Executors.newSingleThreadExecutor();
+import com.ollama4school.Ollama4School;
+import com.ollama4school.OllamaOkHttpClient;
 
+import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+```
+
+</details>
+
+```java
+private final ExecutorService io = Executors.newSingleThreadExecutor();
+private volatile Ollama4School ai;
+
+// Inside onCreate (after findViewById for answerView):
 io.execute(() -> {
     try {
-        Ollama4School ai = Ollama4School.connect(this);   // finds all PCs, ~3 s
-        ai.setSystemPrompt("You are a patient tutor for middle-school students.");
+        Ollama4School client = Ollama4School.connect(MainActivity.this);   // finds all PCs, ~3 s
+        client.setSystemPrompt("You are a patient tutor for middle-school students.");
+        ai = client;
 
         OllamaOkHttpClient.Reply r = ai.ask("What is photosynthesis?");
         runOnUiThread(() -> answerView.setText(r.content));
@@ -120,24 +142,50 @@ io.execute(() -> {
 });
 ```
 
-**Check:** on a phone connected to the school Wi-Fi, the answer appears after a few seconds. If you see "Can't reach the AI server", see [Troubleshooting](troubleshooting.md).
+> **Testing on the Android Emulator?** The emulator cannot see your school/home Wi-Fi's automatic discovery (mDNS). If Ollama is running on the same PC as Android Studio, replace `Ollama4School.connect(MainActivity.this)` with:
+> ```java
+> Ollama4School client = Ollama4School.connect(MainActivity.this, "http://10.0.2.2:11434");
+> ```
+
+**Check:** on a phone connected to the school Wi-Fi (or on the emulator using `10.0.2.2`), the answer appears after a few seconds. If you see "Can't reach the AI server", see [Troubleshooting](troubleshooting.md).
 
 ## Stage 6: Stream, Stop and reset
 
 ```java
-// Show the answer while it is being written (callbacks arrive on a background thread)
-ai.askStream("And what is respiration?", token ->
-        runOnUiThread(() -> answerView.append(token)));
+// Show the answer word by word while it is being written (runs on a background thread)
+io.execute(() -> {
+    try {
+        ai.askStream("And what is respiration?", token ->
+                runOnUiThread(() -> answerView.append(token)));
+    } catch (IOException e) {
+        runOnUiThread(() -> answerView.append("\nStopped: " + e.getMessage()));
+    }
+});
 
 // Stop button: the blocked ask/askStream call then throws an IOException
-stopButton.setOnClickListener(v -> ai.cancel());
+stopButton.setOnClickListener(v -> {
+    if (ai != null) ai.cancel();
+});
 
 // New conversation (the system prompt is kept)
-ai.reset();
+newChatButton.setOnClickListener(v -> {
+    if (ai != null) ai.reset();
+    answerView.setText("");
+});
 ```
 
 - `ask` and `askStream` remember the conversation. If a request fails, the question is removed from the history so you can simply retry.
 - To also receive the model's reasoning, implement `StreamListener.onThinking`.
+- In `onDestroy()`, clean up any running request and background thread:
+
+```java
+@Override
+protected void onDestroy() {
+    super.onDestroy();
+    if (ai != null) ai.cancel();
+    io.shutdownNow();
+}
+```
 
 ## Stage 7: Test it
 
