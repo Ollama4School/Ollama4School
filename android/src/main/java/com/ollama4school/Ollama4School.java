@@ -15,10 +15,14 @@ import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.net.Socket;
 import java.net.URL;
+import java.nio.channels.SelectionKey;
+import java.nio.channels.Selector;
+import java.nio.channels.SocketChannel;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -262,52 +266,85 @@ public final class Ollama4School {
     }
 
     /**
-     * Parallel TCP probe of the local subnet (device's /24 first, then remaining /24s up to /20)
-     * on port 11434; stops once 2+ servers are confirmed.
+     * Non-blocking NIO Selector probe of the local subnet (device's /24 first, then remaining /24s
+     * up to /20) on port 11434; stops once 2+ servers are confirmed.
      */
     private static List<String> scanLocalSubnet(Set<String> alreadyFound) {
         List<int[]> blocks = localSubnetBlocks();
         if (blocks.isEmpty()) return Collections.emptyList();
 
-        ExecutorService exec = Executors.newFixedThreadPool(256);
         List<String> discovered = new ArrayList<>();
-        try {
-            for (int[] block : blocks) {
-                if (alreadyFound.size() + discovered.size() >= 2) break;
-                List<Future<String>> futures = new ArrayList<>(254);
-                int start = block[0];
-                int end = block[1];
-                for (int addr = start; addr <= end; addr++) {
-                    final String ip = ((addr >>> 24) & 0xFF) + "."
-                            + ((addr >>> 16) & 0xFF) + "."
-                            + ((addr >>> 8) & 0xFF) + "."
-                            + (addr & 0xFF);
-                    futures.add(exec.submit(new Callable<String>() {
-                        @Override public String call() {
-                            try (Socket sock = new Socket()) {
-                                sock.connect(new InetSocketAddress(ip, DEFAULT_PORT), SUBNET_PROBE_TIMEOUT_MS);
-                                String url = "http://" + ip + ":" + DEFAULT_PORT;
-                                return isReachable(url) ? url : null;
-                            } catch (IOException e) {
-                                return null;
-                            }
-                        }
-                    }));
+        for (int[] block : blocks) {
+            if (alreadyFound.size() + discovered.size() >= 2) break;
+            List<String> openUrls = probeBlockWithSelector(block[0], block[1]);
+            for (String url : openUrls) {
+                if (!alreadyFound.contains(url) && !discovered.contains(url) && isReachable(url)) {
+                    discovered.add(url);
                 }
-                for (Future<String> f : futures) {
-                    try {
-                        String url = f.get();
-                        if (url != null && !alreadyFound.contains(url) && !discovered.contains(url)) {
-                            discovered.add(url);
-                        }
-                    } catch (Exception ignored) {
+            }
+        }
+        return discovered;
+    }
+
+    private static List<String> probeBlockWithSelector(int start, int end) {
+        List<String> openUrls = new ArrayList<>();
+        List<SocketChannel> channels = new ArrayList<>(254);
+        try (Selector selector = Selector.open()) {
+            for (int addr = start; addr <= end; addr++) {
+                String ip = ((addr >>> 24) & 0xFF) + "."
+                        + ((addr >>> 16) & 0xFF) + "."
+                        + ((addr >>> 8) & 0xFF) + "."
+                        + (addr & 0xFF);
+                SocketChannel ch = null;
+                try {
+                    ch = SocketChannel.open();
+                    ch.configureBlocking(false);
+                    if (ch.connect(new InetSocketAddress(ip, DEFAULT_PORT))) {
+                        openUrls.add("http://" + ip + ":" + DEFAULT_PORT);
+                        ch.close();
+                    } else {
+                        ch.register(selector, SelectionKey.OP_CONNECT, ip);
+                        channels.add(ch);
+                    }
+                } catch (IOException ignored) {
+                    if (ch != null) {
+                        try { ch.close(); } catch (IOException ignored2) { }
                     }
                 }
             }
+
+            long deadline = System.currentTimeMillis() + SUBNET_PROBE_TIMEOUT_MS;
+            while (!selector.keys().isEmpty()) {
+                long left = deadline - System.currentTimeMillis();
+                if (left <= 0) break;
+                selector.select(left);
+                Iterator<SelectionKey> it = selector.selectedKeys().iterator();
+                while (it.hasNext()) {
+                    SelectionKey key = it.next();
+                    it.remove();
+                    if (!key.isValid() || !key.isConnectable()) continue;
+                    SocketChannel ch = (SocketChannel) key.channel();
+                    String ip = (String) key.attachment();
+                    key.cancel();
+                    try {
+                        if (ch.finishConnect()) {
+                            openUrls.add("http://" + ip + ":" + DEFAULT_PORT);
+                        }
+                    } catch (IOException ignored) {
+                    } finally {
+                        try { ch.close(); } catch (IOException ignored) { }
+                    }
+                }
+            }
+        } catch (IOException ignored) {
         } finally {
-            exec.shutdownNow();
+            for (SocketChannel ch : channels) {
+                if (ch.isOpen()) {
+                    try { ch.close(); } catch (IOException ignored) { }
+                }
+            }
         }
-        return discovered;
+        return openUrls;
     }
 
     /** Returns /24 [start, end] blocks ordered with the device's own /24 first. */
