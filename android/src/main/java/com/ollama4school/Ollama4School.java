@@ -59,7 +59,7 @@ public final class Ollama4School {
     public static final String DEFAULT_MODEL = "lfm2.5:8b";
     private static final long DISCOVERY_WINDOW_MS = 5000;
     private static final int QUICK_CHECK_TIMEOUT_MS = 2000;
-    private static final int SUBNET_PROBE_TIMEOUT_MS = 450;
+    private static final int SUBNET_PROBE_TIMEOUT_MS = 250;
     private static final int MIN_SCAN_PREFIX = 20; // cap scan at /20 (4,094 hosts)
     private static final int DEFAULT_PORT = 11434;
     private static final String PREFS = "ollama4school";
@@ -182,87 +182,137 @@ public final class Ollama4School {
         return msgs;
     }
 
-    /** mDNS discovery plus remembered PCs and a /24 LAN fallback when mDNS is blocked or partial. */
-    private static List<OllamaServerFinder.Server> discover(Context context) throws IOException {
-        List<OllamaServerFinder.Server> found = new ArrayList<>();
-        Set<String> urls = new LinkedHashSet<>();
-        IOException discoveryError = null;
-        try {
-            for (OllamaServerFinder.Server s : OllamaServerFinder.findAll(context, DISCOVERY_WINDOW_MS)) {
-                if (urls.add(s.url)) found.add(s);
-            }
-        } catch (IOException e) {
-            discoveryError = e;
-        }
-        for (String u : prefs(context).getStringSet("urls", Collections.<String>emptySet())) {
-            if (!urls.contains(u) && isReachable(u)) {
-                urls.add(u);
-                found.add(new OllamaServerFinder.Server(null, u, null));
-            }
-        }
-        if (found.isEmpty() && isEmulator()) {
-            String emuUrl = "http://10.0.2.2:" + DEFAULT_PORT;
-            if (isReachable(emuUrl)) {
-                urls.add(emuUrl);
-                found.add(new OllamaServerFinder.Server(null, emuUrl, null));
-            }
-        }
-        if (found.isEmpty() || (!isEmulator() && found.size() < 2)) {
-            for (String u : scanLocalSubnet()) {
-                if (urls.add(u)) {
-                    found.add(new OllamaServerFinder.Server(null, u, null));
-                }
-            }
-        }
-        if (found.isEmpty()) {
-            throw new IOException("No Ollama server found on this network (is the phone on the "
-                    + "same Wi-Fi as the PCs?)", discoveryError);
-        }
-        return found;
-    }
+    /**
+     * Checks remembered PCs first; if fewer than 2 answer, runs mDNS discovery and a
+     * /24-first subnet scan concurrently (stopping early once 2+ servers are confirmed).
+     */
+    private static List<OllamaServerFinder.Server> discover(final Context context) throws IOException {
+        final List<OllamaServerFinder.Server> found = Collections.synchronizedList(new ArrayList<OllamaServerFinder.Server>());
+        final Set<String> urls = Collections.synchronizedSet(new LinkedHashSet<String>());
 
-    /** Parallel TCP probe of the device's local subnet (up to /20) on port 11434 when mDNS is filtered. */
-    private static List<String> scanLocalSubnet() {
-        List<int[]> ranges = localIpv4Ranges();
-        if (ranges.isEmpty()) return Collections.emptyList();
-
-        ExecutorService exec = Executors.newFixedThreadPool(128);
-        List<Future<String>> futures = new ArrayList<>();
-        for (int[] range : ranges) {
-            int start = range[0];
-            int end = range[1];
-            for (int addr = start; addr <= end; addr++) {
-                final String ip = ((addr >>> 24) & 0xFF) + "."
-                        + ((addr >>> 16) & 0xFF) + "."
-                        + ((addr >>> 8) & 0xFF) + "."
-                        + (addr & 0xFF);
-                futures.add(exec.submit(new Callable<String>() {
+        Set<String> remembered = prefs(context).getStringSet("urls", Collections.<String>emptySet());
+        if (!remembered.isEmpty()) {
+            ExecutorService checkExec = Executors.newFixedThreadPool(Math.min(8, remembered.size()));
+            List<Future<String>> checks = new ArrayList<>();
+            for (final String u : remembered) {
+                checks.add(checkExec.submit(new Callable<String>() {
                     @Override public String call() {
-                        try (Socket sock = new Socket()) {
-                            sock.connect(new InetSocketAddress(ip, DEFAULT_PORT), SUBNET_PROBE_TIMEOUT_MS);
-                            String url = "http://" + ip + ":" + DEFAULT_PORT;
-                            return isReachable(url) ? url : null;
-                        } catch (IOException e) {
-                            return null;
-                        }
+                        return isReachable(u) ? u : null;
                     }
                 }));
             }
+            for (Future<String> f : checks) {
+                try {
+                    String u = f.get();
+                    if (u != null && urls.add(u)) {
+                        found.add(new OllamaServerFinder.Server(null, u, null));
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            checkExec.shutdownNow();
         }
-        List<String> found = new ArrayList<>();
-        for (Future<String> f : futures) {
-            try {
-                String url = f.get();
-                if (url != null) found.add(url);
-            } catch (Exception ignored) {
+
+        if (found.size() >= 2) {
+            return new ArrayList<>(found);
+        }
+
+        if (found.isEmpty() && isEmulator()) {
+            String emuUrl = "http://10.0.2.2:" + DEFAULT_PORT;
+            if (isReachable(emuUrl) && urls.add(emuUrl)) {
+                found.add(new OllamaServerFinder.Server(null, emuUrl, null));
+                return new ArrayList<>(found);
             }
         }
-        exec.shutdownNow();
-        return found;
+
+        final IOException[] discoveryError = new IOException[1];
+        Thread mdnsThread = new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    for (OllamaServerFinder.Server s : OllamaServerFinder.findAll(context, DISCOVERY_WINDOW_MS)) {
+                        if (urls.add(s.url)) found.add(s);
+                    }
+                } catch (IOException e) {
+                    discoveryError[0] = e;
+                }
+            }
+        }, "Ollama4School-mDNS");
+        mdnsThread.setDaemon(true);
+        mdnsThread.start();
+
+        for (String u : scanLocalSubnet(urls)) {
+            if (urls.add(u)) {
+                found.add(new OllamaServerFinder.Server(null, u, null));
+            }
+        }
+
+        if (urls.size() < 2) {
+            try {
+                mdnsThread.join(DISCOVERY_WINDOW_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        if (found.isEmpty()) {
+            throw new IOException("No Ollama server found on this network (is the phone on the "
+                    + "same Wi-Fi as the PCs?)", discoveryError[0]);
+        }
+        return new ArrayList<>(found);
     }
 
-    private static List<int[]> localIpv4Ranges() {
-        List<int[]> ranges = new ArrayList<>();
+    /**
+     * Parallel TCP probe of the local subnet (device's /24 first, then remaining /24s up to /20)
+     * on port 11434; stops once 2+ servers are confirmed.
+     */
+    private static List<String> scanLocalSubnet(Set<String> alreadyFound) {
+        List<int[]> blocks = localSubnetBlocks();
+        if (blocks.isEmpty()) return Collections.emptyList();
+
+        ExecutorService exec = Executors.newFixedThreadPool(256);
+        List<String> discovered = new ArrayList<>();
+        try {
+            for (int[] block : blocks) {
+                if (alreadyFound.size() + discovered.size() >= 2) break;
+                List<Future<String>> futures = new ArrayList<>(254);
+                int start = block[0];
+                int end = block[1];
+                for (int addr = start; addr <= end; addr++) {
+                    final String ip = ((addr >>> 24) & 0xFF) + "."
+                            + ((addr >>> 16) & 0xFF) + "."
+                            + ((addr >>> 8) & 0xFF) + "."
+                            + (addr & 0xFF);
+                    futures.add(exec.submit(new Callable<String>() {
+                        @Override public String call() {
+                            try (Socket sock = new Socket()) {
+                                sock.connect(new InetSocketAddress(ip, DEFAULT_PORT), SUBNET_PROBE_TIMEOUT_MS);
+                                String url = "http://" + ip + ":" + DEFAULT_PORT;
+                                return isReachable(url) ? url : null;
+                            } catch (IOException e) {
+                                return null;
+                            }
+                        }
+                    }));
+                }
+                for (Future<String> f : futures) {
+                    try {
+                        String url = f.get();
+                        if (url != null && !alreadyFound.contains(url) && !discovered.contains(url)) {
+                            discovered.add(url);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } finally {
+            exec.shutdownNow();
+        }
+        return discovered;
+    }
+
+    /** Returns /24 [start, end] blocks ordered with the device's own /24 first. */
+    private static List<int[]> localSubnetBlocks() {
+        List<int[]> blocks = new ArrayList<>();
         try {
             Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
             while (ifaces != null && ifaces.hasMoreElements()) {
@@ -278,15 +328,23 @@ public final class Ollama4School {
                         int mask = prefix == 0 ? 0 : (0xFFFFFFFF << (32 - prefix));
                         int net = ip & mask;
                         int bcast = net | ~mask;
-                        if (bcast - net >= 2) {
-                            ranges.add(new int[]{net + 1, bcast - 1});
+                        if (prefix >= 24) {
+                            if (bcast - net >= 2) blocks.add(new int[]{net + 1, bcast - 1});
+                        } else {
+                            int own24 = ip & 0xFFFFFF00;
+                            blocks.add(new int[]{own24 + 1, own24 + 254});
+                            for (int base = net; (base & mask) == net; base += 256) {
+                                if (base != own24) {
+                                    blocks.add(new int[]{base + 1, base + 254});
+                                }
+                            }
                         }
                     }
                 }
             }
         } catch (IOException ignored) {
         }
-        return ranges;
+        return blocks;
     }
 
     private static void remember(Context context, List<String> urls) {
