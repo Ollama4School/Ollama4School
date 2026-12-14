@@ -300,8 +300,11 @@ public final class Ollama4School {
     private static boolean isEmulator() {
         String fp = android.os.Build.FINGERPRINT;
         String model = android.os.Build.MODEL;
-        return (fp != null && (fp.startsWith("generic") || fp.startsWith("unknown") || fp.contains("emulator")))
-                || (model != null && (model.contains("google_sdk") || model.contains("Emulator") || model.contains("Android SDK")));
+        String hw = android.os.Build.HARDWARE;
+        return (hw != null && (hw.contains("ranchu") || hw.contains("goldfish")))
+                || (fp != null && (fp.startsWith("generic") || fp.startsWith("unknown") || fp.contains("emulator")))
+                || (model != null && (model.contains("google_sdk") || model.contains("sdk_gphone")
+                        || model.contains("Emulator") || model.contains("Android SDK")));
     }
 
     /** Fast check (2 s) that an Ollama server answers at url. */

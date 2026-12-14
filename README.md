@@ -15,7 +15,7 @@ No login needed. Add JitPack to `settings.gradle.kts`, then the dependency to `a
 
 ```kotlin
 maven { url = uri("https://jitpack.io") }                                   // in dependencyResolutionManagement.repositories
-implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha8")     // in dependencies
+implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha9")     // in dependencies
 ```
 
 Step-by-step instructions are in the [Android guide](https://ollama4school.gitbook.io/ollama4school/android-guide).
