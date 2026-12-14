@@ -197,7 +197,7 @@ protected void onDestroy() {
 Ollama4School.connect(ctx, "http://192.168.1.20:11434", "http://192.168.1.21:11434");
 ```
 
-A full sample app is in the [examples](examples.md).
+A full sample app is in the [examples](examples.md), or you can open the complete **[Ollama4SchoolApp](https://github.com/Ollama4School/Ollama4SchoolApp)** Android Studio project.
 
 ## Using the library outside Android
 
