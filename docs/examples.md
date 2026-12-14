@@ -4,11 +4,11 @@ title: Examples
 
 # Examples
 
-All files are in the [`examples`](https://github.com/Ollama4School/Ollama4School/tree/main/examples) folder.
+All files are in the [`examples`](../examples/) folder.
 
 ## Complete Android app
 
-Looking for a full working project? Check out **[Ollama4SchoolApp](https://github.com/Ollama4School/Ollama4SchoolApp)** — a complete Android chat app built with the `Ollama4School` library, featuring automatic school-PC discovery, load balancing, streaming answers with collapsible thinking tabs, saved chat history, and customizable system prompts.
+Looking for a full working project? Check out [**Ollama4SchoolApp**](https://github.com/Ollama4School/Ollama4SchoolApp) — a complete Android chat app built with the `Ollama4School` library, featuring automatic school-PC discovery, load balancing, streaming answers with collapsible thinking tabs, saved chat history, and customizable system prompts.
 
 ## Complete chat screen
 
@@ -31,6 +31,7 @@ client.askStream(question, new OllamaOkHttpClient.StreamListener() {
 [`Snippets.java`](https://github.com/Ollama4School/Ollama4School/blob/main/examples/Snippets.java) contains:
 
 **Hint-only math tutor**
+
 ```java
 ai.setSystemPrompt("You are a math teacher. Never give the final answer, only hints.");
 ai.ask("How do I solve 2x + 6 = 14?");
@@ -38,16 +39,19 @@ ai.ask("I got x = 3, is that right?");   // remembers the first question
 ```
 
 **Fixed PCs (Wi-Fi blocks mDNS)**
+
 ```java
 Ollama4School.connect(ctx, "http://192.168.1.20:11434", "http://192.168.1.21:11434");
 ```
 
 **Emulator**
+
 ```java
 Ollama4School.connect(ctx, "http://10.0.2.2:11434");
 ```
 
 **Pool statistics**
+
 ```java
 ai.pool().setFanout(1);
 ai.ask("Name three planets.");
@@ -56,6 +60,7 @@ ai.pool().stats();       // answers per PC
 ```
 
 **Different model**
+
 ```java
 ai.setModel("lfm2.5:24b");   // must be installed on the PCs (-Model)
 ```
