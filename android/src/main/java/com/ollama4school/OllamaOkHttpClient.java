@@ -38,7 +38,7 @@ import okio.BufferedSource;
  *
  * Usage:
  *   OllamaOkHttpClient ollama = new OllamaOkHttpClient("http://MYPC:11434");
- *   OllamaOkHttpClient.Reply r = ollama.chat("lfm2.5:8b",
+ *   OllamaOkHttpClient.Reply r = ollama.chat("gemma4:e4b",
  *           Arrays.asList(OllamaOkHttpClient.Message.user("Hello!")));
  *   String answer = r.content;      // r.thinking holds the reasoning
  */

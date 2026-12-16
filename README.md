@@ -6,6 +6,7 @@ Private AI for schools: Windows PCs run [Ollama](https://ollama.com) and announc
 - **Windows Server Installer:** Download `Ollama4School.msi` from [Releases](https://github.com/Ollama4School/Ollama4School/releases/latest) (or run `Install.cmd` / `OllamaServer.ps1`)
 - [`installer/`](installer) – WiX `.msi` installer source
 - [`android/`](android) – Java library
+- [`tools/`](tools) – `Compare-Models.ps1`: compare models for accuracy, Hebrew and speed on a lab PC
 - [`examples/`](examples) – sample chat screen and code snippets
 - **[`Ollama4SchoolApp`](https://github.com/Ollama4School/Ollama4SchoolApp)** – full Android chat app built with this library (auto-discovery, load balancing, streaming with collapsible thinking tabs, saved chat history, and custom system prompts)
 - [`docs/`](docs) – manual source (synced to GitBook)
@@ -16,7 +17,7 @@ No login needed. Add JitPack to `settings.gradle.kts`, then the dependency to `a
 
 ```kotlin
 maven { url = uri("https://jitpack.io") }                                   // in dependencyResolutionManagement.repositories
-implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha12")     // in dependencies
+implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha13")     // in dependencies
 ```
 
 Step-by-step instructions are in the [Android guide](https://ollama4school.gitbook.io/ollama4school/android-guide).

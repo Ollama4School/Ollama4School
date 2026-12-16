@@ -8,7 +8,9 @@ students' questions across them. No IP addresses need to be typed in.
 |---|---|
 | `Ollama4School.java` | Entry point: `connect()` finds the PCs, `ask()` / `askStream()` keep a conversation |
 | `OllamaPool.java` | Load balancing and failover across PCs (plain Java, also works off Android) |
-| `OllamaServerFinder.java` | mDNS discovery with Android's `NsdManager` |
+| `OllamaServerFinder.java` | mDNS discovery with Android's `NsdManager` (reports each PC as soon as it is found) |
+| `ScanAddresses.java` | Which addresses the subnet scan probes (own /24 first) |
+| `ModelList.java` | Parses and ranks model lists: loaded models first, only models every PC has |
 | `OllamaOkHttpClient.java` | Raw Ollama HTTP API for one PC (chat, streaming, generate, version) |
 | `ThinkSplitter.java` | Separates the model's `<think>` reasoning from the answer |
 
@@ -21,6 +23,15 @@ One-time, if `gradlew` is missing: install Gradle and run `gradle wrapper --grad
 gradlew.bat assembleRelease      (Windows)
 ./gradlew assembleRelease        (Linux)
 ```
+
+## Tests
+
+```
+gradlew.bat testDebugUnitTest lintDebug      (Windows)
+./gradlew testDebugUnitTest lintDebug        (Linux)
+```
+
+Unit tests cover `ThinkSplitter`, `ScanAddresses`, `ModelList` and `OllamaPool` (against a mock server). Lint checks that nothing needs an API level above `minSdk 21`. The same runs in CI on every push.
 
 ## Publish
 
@@ -47,7 +58,7 @@ dependencyResolutionManagement {
 Then the one dependency line (the version is the git tag):
 
 ```kotlin
-implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha12")
+implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha13")
 ```
 
 `AndroidManifest.xml` of the app (Ollama is plain `http://`):
@@ -64,7 +75,7 @@ ExecutorService io = Executors.newSingleThreadExecutor();
 
 io.execute(() -> {
     try {
-        Ollama4School ai = Ollama4School.connect(this);   // finds all PCs (~5 s)
+        Ollama4School ai = Ollama4School.connect(this);   // finds all PCs (about a second)
         ai.setSystemPrompt("You are a patient tutor for middle-school students.");
 
         // Whole answer at once
@@ -107,14 +118,13 @@ idle while a student is waiting.
 
 ## Notes
 
-- **Speed:** each PC runs the model on its CPU and produces about 20–25 tokens/s. `lfm2.5:8b` reasons
-  before it answers, so one reply takes about 3–13 s. With N PCs, roughly N students are served at
-  a time; the rest wait in line. `askStream` lets students watch the answer appear.
-  `setThink(false)` doesn't speed this model up: it reasons anyway.
-- **Each PC needs a unique name.** The server script now uses `OLLAMA_SERVER-<COMPUTERNAME>` by
-  default. PCs installed with an older version all advertise `OLLAMA_SERVER`, and Android only sees
+- **Speed:** each PC runs the model on its CPU and produces a few tokens/s (model- and CPU-dependent). With N PCs, roughly N students are served at
+  a time; the rest wait in line. `askStream` lets students watch the answer appear. Measure models on your own PCs with
+  `tools/Compare-Models.ps1` (see [Choosing a model](../docs/models.md)).
+- **Each PC needs a unique name.** The server script uses `OLLAMA_SERVER-<COMPUTERNAME>` by
+  default. PCs installed with an old script version all advertise `OLLAMA_SERVER`, and Android only sees
   one of them, so re-run `OllamaServer.ps1 -Install` on those.
 - **Discovery fails but the IPs work:** the Wi-Fi blocks multicast or isolates clients (common on
   guest networks). Use the fixed-URL `connect` and DHCP reservations for the PCs.
-- **Emulator:** the Android emulator can't see LAN mDNS. Test on a real phone, or use
-  `connect(ctx, "http://10.0.2.2:11434")` when Ollama runs on the same PC.
+- **Emulator:** there is no LAN, so the library connects to the development PC at `127.0.0.1:11434` (run
+  `adb reverse tcp:11434 tcp:11434`) or `10.0.2.2:11434`.

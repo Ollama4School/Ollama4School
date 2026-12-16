@@ -69,14 +69,14 @@ Open **`app/build.gradle.kts`** and add one line to `dependencies`:
 
 ```kotlin
 dependencies {
-    implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha12")
+    implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha13")
     // ...your other dependencies
 }
 ```
 
 - The version is the git tag of the release, **including the `v`**. See the [releases](https://github.com/Ollama4School/Ollama4School/tags) for the newest one.
-- Groovy DSL: `implementation 'com.github.Ollama4School:Ollama4School:v1.0.0-alpha12'`
-- Version catalog (`gradle/libs.versions.toml`): add `ollama4school = { module = "com.github.Ollama4School:Ollama4School", version = "v1.0.0-alpha12" }` under `[libraries]` and use `implementation(libs.ollama4school)`.
+- Groovy DSL: `implementation 'com.github.Ollama4School:Ollama4School:v1.0.0-alpha13'`
+- Version catalog (`gradle/libs.versions.toml`): add `ollama4school = { module = "com.github.Ollama4School:Ollama4School", version = "v1.0.0-alpha13" }` under `[libraries]` and use `implementation(libs.ollama4school)`.
 - OkHttp and Gson come along automatically; do not add them yourself.
 
 Click **Sync Project with Gradle Files**.
@@ -130,7 +130,7 @@ private volatile Ollama4School ai;
 // Inside onCreate (after findViewById for answerView):
 io.execute(() -> {
     try {
-        Ollama4School client = Ollama4School.connect(MainActivity.this);   // finds all PCs, ~5 s
+        Ollama4School client = Ollama4School.connect(MainActivity.this);   // finds all PCs, typically in about a second
         client.setSystemPrompt("You are a patient tutor for middle-school students.");
         ai = client;
 
@@ -142,12 +142,9 @@ io.execute(() -> {
 });
 ```
 
-> **Testing on the Android Emulator?** The emulator cannot see your school/home Wi-Fi's automatic discovery (mDNS). If Ollama is running on the same PC as Android Studio, replace `Ollama4School.connect(MainActivity.this)` with:
-> ```java
-> Ollama4School client = Ollama4School.connect(MainActivity.this, "http://10.0.2.2:11434");
-> ```
+> **Testing on the Android Emulator?** The emulator has no real LAN, so the library looks for Ollama on the development PC instead. Start Ollama on that PC and run once, in a terminal: `adb reverse tcp:11434 tcp:11434`. Then the normal `Ollama4School.connect(MainActivity.this)` works unchanged (it connects to `127.0.0.1:11434`, and also tries `10.0.2.2:11434`).
 
-**Check:** on a phone connected to the school Wi-Fi (or on the emulator using `10.0.2.2`), the answer appears after a few seconds. If you see "Can't reach the AI server", see [Troubleshooting](troubleshooting.md).
+**Check:** on a phone connected to the school Wi-Fi (or on the emulator after `adb reverse`), the answer appears after a few seconds. If you see "Can't reach the AI server", see [Troubleshooting](troubleshooting.md).
 
 ## Stage 6: Stream, Stop and reset
 
@@ -176,6 +173,7 @@ newChatButton.setOnClickListener(v -> {
 
 - `ask` and `askStream` remember the conversation. If a request fails, the question is removed from the history so you can simply retry.
 - To also receive the model's reasoning, implement `StreamListener.onThinking`.
+- To let the user choose a model, call `ai.listModels()` (on a background thread). It returns the models installed on every connected PC, those loaded in memory first, then the rest alphabetically. Pass the chosen `ModelInfo.name` to `ai.setModel(...)`.
 - In `onDestroy()`, clean up any running request and background thread:
 
 ```java
@@ -190,7 +188,7 @@ protected void onDestroy() {
 ## Stage 7: Test it
 
 - **Real phone** on the school Wi-Fi: use `connect(ctx)`. This is the normal setup.
-- **Emulator** cannot see LAN mDNS. If Ollama runs on your development PC use `connect(ctx, "http://10.0.2.2:11434")`.
+- **Emulator**: run `adb reverse tcp:11434 tcp:11434` with Ollama running on your development PC, then use `connect(ctx)` as usual.
 - **Fixed PCs instead of discovery** (for example when the Wi-Fi blocks multicast):
 
 ```java

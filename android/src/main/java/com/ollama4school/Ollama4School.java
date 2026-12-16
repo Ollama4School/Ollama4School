@@ -3,8 +3,6 @@ package com.ollama4school;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -13,7 +11,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
-import java.net.Socket;
 import java.net.URL;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
@@ -26,10 +23,17 @@ import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.Callable;
+import java.util.HashSet;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 /**
  * Connects an Android app to every Ollama PC on the network that runs OllamaServer.ps1,
@@ -45,8 +49,10 @@ import java.util.concurrent.Future;
  *   <application android:usesCleartextTraffic="true" ...>   (Ollama is plain http://)
  *
  * How connect() finds the PCs:
- *   mDNS discovery of "_ollama._tcp" on the Wi-Fi (a few seconds), plus any PC that worked last
- *   time and still answers. Every question then goes to the least busy PC (see OllamaPool).
+ *   mDNS discovery of "_ollama._tcp", a fast scan of the local subnet and the PCs that worked last
+ *   time run at the same time; connect() returns about half a second after the first PC answers.
+ *   On the Android Emulator it connects to the development PC (adb reverse, or 10.0.2.2).
+ *   Every question then goes to the least busy PC (see OllamaPool).
  *
  * Every method blocks: call from a background thread/coroutine, never the main thread.
  *
@@ -60,11 +66,18 @@ import java.util.concurrent.Future;
  */
 public final class Ollama4School {
 
-    public static final String DEFAULT_MODEL = "lfm2.5:8b";
-    private static final long DISCOVERY_WINDOW_MS = 5000;
+    public static final String DEFAULT_MODEL = "gemma4:e4b";
+    /** Give up searching after this long if no PC at all was found. */
+    private static final long DISCOVERY_TIMEOUT_MS = 6000;
+    /** connect(): return this long after the first PC answers (others usually arrive within it). */
+    private static final long CONNECT_GRACE_MS = 500;
+    /** refreshServers(): called off the critical path, so wait longer to collect every PC. */
+    private static final long REFRESH_GRACE_MS = 2500;
     private static final int QUICK_CHECK_TIMEOUT_MS = 2000;
-    private static final int SUBNET_PROBE_TIMEOUT_MS = 250;
-    private static final int MIN_SCAN_PREFIX = 20; // cap scan at /20 (4,094 hosts)
+    private static final int VERIFY_TIMEOUT_MS = 1000;
+    private static final int SUBNET_PROBE_TIMEOUT_MS = 400;
+    private static final int SCAN_BATCH = 512;
+    private static final String[] EMULATOR_URLS = {"http://127.0.0.1:11434", "http://10.0.2.2:11434"};
     private static final int DEFAULT_PORT = 11434;
     private static final String PREFS = "ollama4school";
 
@@ -83,7 +96,7 @@ public final class Ollama4School {
 
     /** Finds all Ollama PCs on the network (and remembered ones that still answer). */
     public static Ollama4School connect(Context context) throws IOException {
-        List<OllamaServerFinder.Server> found = discover(context);
+        List<OllamaServerFinder.Server> found = discover(context, CONNECT_GRACE_MS);
         List<String> urls = new ArrayList<>();
         String model = null;
         for (OllamaServerFinder.Server s : found) {
@@ -110,7 +123,7 @@ public final class Ollama4School {
     /** Searches the network again, e.g. after a PC was switched on. Keeps the conversation. */
     public void refreshServers(Context context) throws IOException {
         List<String> urls = new ArrayList<>();
-        for (OllamaServerFinder.Server s : discover(context)) urls.add(s.url);
+        for (OllamaServerFinder.Server s : discover(context, REFRESH_GRACE_MS)) urls.add(s.url);
         pool.setServers(urls);
         remember(context, urls);
     }
@@ -152,6 +165,37 @@ public final class Ollama4School {
         history.clear();
     }
 
+    /** A model that can be used with setModel(). */
+    public static final class ModelInfo {
+        public final String name;
+        /** true if some PC currently has it loaded in memory (answers without a load delay). */
+        public final boolean loaded;
+
+        ModelInfo(String name, boolean loaded) {
+            this.name = name;
+            this.loaded = loaded;
+        }
+
+        @Override public String toString() { return name + (loaded ? " (loaded)" : ""); }
+    }
+
+    /**
+     * The models every connected PC has installed, those currently loaded in memory first, then
+     * the rest alphabetically. Use it to let the user pick a model for setModel().
+     */
+    public List<ModelInfo> listModels() throws IOException {
+        List<List<String>> installed = new ArrayList<>();
+        java.util.Set<String> loaded = new java.util.HashSet<>();
+        for (String url : pool.getServers()) {
+            List<String> tags = fetchModelNames(url + "/api/tags");
+            if (tags.isEmpty()) continue; // unreachable PC: don't let it empty the intersection
+            installed.add(tags);
+            loaded.addAll(fetchModelNames(url + "/api/ps"));
+        }
+        if (installed.isEmpty()) throw new IOException("No PC answered the model list request");
+        return ModelList.rank(installed, loaded);
+    }
+
     /** Stops the answer currently being generated; the blocked ask call throws IOException. */
     public void cancel() {
         pool.cancel();
@@ -159,8 +203,8 @@ public final class Ollama4School {
 
     /**
      * true/false = ask the model to think or not; null (default) = model decides.
-     * Note: lfm2.5 reasons even with false, it then just isn't split into Reply.thinking
-     * (ThinkSplitter still separates it), so false saves no time with that model.
+     * Note: some models (e.g. lfm2.5) reason even with false; ThinkSplitter then still
+     * separates the reasoning, but false saves no time with those models.
      */
     public void setThink(Boolean think) {
         pool.setThink(think);
@@ -187,120 +231,173 @@ public final class Ollama4School {
     }
 
     /**
-     * Checks remembered PCs first; if fewer than 2 answer, runs mDNS discovery and a
-     * /24-first subnet scan concurrently (stopping early once 2+ servers are confirmed).
+     * Runs three searches at the same time: remembered PCs, mDNS, and a non-blocking scan of the
+     * local subnet. Returns {@code graceMs} after the FIRST confirmed PC (to collect others that
+     * answer at nearly the same moment), or as soon as every search has finished, or after
+     * DISCOVERY_TIMEOUT_MS if nothing was found. One PC is therefore usually found in well under
+     * a second, instead of waiting out a fixed discovery window.
      */
-    private static List<OllamaServerFinder.Server> discover(final Context context) throws IOException {
-        final List<OllamaServerFinder.Server> found = Collections.synchronizedList(new ArrayList<OllamaServerFinder.Server>());
-        final Set<String> urls = Collections.synchronizedSet(new LinkedHashSet<String>());
+    private static List<OllamaServerFinder.Server> discover(final Context context, long graceMs)
+            throws IOException {
+        if (isEmulator()) {
+            OllamaServerFinder.Server emu = discoverOnEmulator();
+            if (emu != null) return Collections.singletonList(emu);
+            throw new IOException("No Ollama server reachable from the emulator. Start Ollama on "
+                    + "the development PC and run: adb reverse tcp:" + DEFAULT_PORT + " tcp:"
+                    + DEFAULT_PORT + " (10.0.2.2 does not work on emulators whose default "
+                    + "network is the virtual Wi-Fi).");
+        }
 
-        Set<String> remembered = prefs(context).getStringSet("urls", Collections.<String>emptySet());
-        if (!remembered.isEmpty()) {
-            ExecutorService checkExec = Executors.newFixedThreadPool(Math.min(8, remembered.size()));
-            List<Future<String>> checks = new ArrayList<>();
-            for (final String u : remembered) {
-                checks.add(checkExec.submit(new Callable<String>() {
-                    @Override public String call() {
-                        return isReachable(u) ? u : null;
+        final Set<String> urls = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+        final BlockingQueue<OllamaServerFinder.Server> queue = new LinkedBlockingQueue<>();
+        final AtomicBoolean cancel = new AtomicBoolean();
+        final AtomicInteger active = new AtomicInteger();
+        final AtomicReference<IOException> mdnsError = new AtomicReference<>();
+        final ExecutorService exec = Executors.newCachedThreadPool(new ThreadFactory() {
+            @Override public Thread newThread(Runnable r) {
+                Thread t = new Thread(r, "Ollama4School-discovery");
+                t.setDaemon(true);
+                return t;
+            }
+        });
+
+        final Sink sink = new Sink() {
+            @Override public void publish(OllamaServerFinder.Server s) {
+                if (urls.add(s.url)) queue.add(s);
+            }
+            @Override public void verify(final String url) {
+                if (urls.contains(url)) return;
+                active.incrementAndGet();
+                exec.execute(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            if (!cancel.get() && isReachable(url, VERIFY_TIMEOUT_MS)) {
+                                publish(new OllamaServerFinder.Server(null, url, null));
+                            }
+                        } finally {
+                            active.decrementAndGet();
+                        }
                     }
-                }));
+                });
             }
-            for (Future<String> f : checks) {
-                try {
-                    String u = f.get();
-                    if (u != null && urls.add(u)) {
-                        found.add(new OllamaServerFinder.Server(null, u, null));
-                    }
-                } catch (Exception ignored) {
-                }
-            }
-            checkExec.shutdownNow();
-        }
+        };
 
-        if (found.size() >= 2) {
-            return new ArrayList<>(found);
+        // 1. PCs that worked last time
+        for (final String u : prefs(context).getStringSet("urls", Collections.<String>emptySet())) {
+            sink.verify(u);
         }
-
-        if (found.isEmpty() && isEmulator()) {
-            String emuUrl = "http://10.0.2.2:" + DEFAULT_PORT;
-            if (isReachable(emuUrl) && urls.add(emuUrl)) {
-                found.add(new OllamaServerFinder.Server(null, emuUrl, null));
-                return new ArrayList<>(found);
-            }
-        }
-
-        final IOException[] discoveryError = new IOException[1];
-        Thread mdnsThread = new Thread(new Runnable() {
+        // 2. mDNS
+        active.incrementAndGet();
+        exec.execute(new Runnable() {
             @Override public void run() {
                 try {
-                    for (OllamaServerFinder.Server s : OllamaServerFinder.findAll(context, DISCOVERY_WINDOW_MS)) {
-                        if (urls.add(s.url)) found.add(s);
-                    }
+                    OllamaServerFinder.findAll(context, DISCOVERY_TIMEOUT_MS,
+                            new OllamaServerFinder.Listener() {
+                                @Override public void onServer(OllamaServerFinder.Server s) {
+                                    sink.publish(s);
+                                }
+                            }, cancel);
                 } catch (IOException e) {
-                    discoveryError[0] = e;
+                    mdnsError.set(e);
+                } finally {
+                    active.decrementAndGet();
                 }
             }
-        }, "Ollama4School-mDNS");
-        mdnsThread.setDaemon(true);
-        mdnsThread.start();
-
-        for (String u : scanLocalSubnet(urls)) {
-            if (urls.add(u)) {
-                found.add(new OllamaServerFinder.Server(null, u, null));
+        });
+        // 3. subnet scan (covers networks that block multicast, which school Wi-Fi often does)
+        active.incrementAndGet();
+        exec.execute(new Runnable() {
+            @Override public void run() {
+                try {
+                    scanLocalSubnet(cancel, sink);
+                } finally {
+                    active.decrementAndGet();
+                }
             }
-        }
+        });
 
-        if (urls.size() < 2) {
-            try {
-                mdnsThread.join(DISCOVERY_WINDOW_MS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+        List<OllamaServerFinder.Server> out = new ArrayList<>();
+        try {
+            long now = System.nanoTime();
+            long hardEnd = now + TimeUnit.MILLISECONDS.toNanos(DISCOVERY_TIMEOUT_MS);
+            long end = hardEnd;
+            while (System.nanoTime() < end) {
+                OllamaServerFinder.Server s = queue.poll(50, TimeUnit.MILLISECONDS);
+                if (s != null) {
+                    out.add(s);
+                    if (out.size() == 1) {
+                        end = Math.min(hardEnd, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(graceMs));
+                    }
+                } else if (active.get() == 0 && queue.isEmpty()) {
+                    break; // everything has finished
+                }
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while searching for Ollama servers", e);
+        } finally {
+            cancel.set(true);
+            exec.shutdownNow();
         }
+        queue.drainTo(out);
 
-        if (found.isEmpty()) {
+        if (out.isEmpty()) {
             throw new IOException("No Ollama server found on this network (is the phone on the "
-                    + "same Wi-Fi as the PCs?)", discoveryError[0]);
+                    + "same Wi-Fi as the PCs?)", mdnsError.get());
         }
-        return new ArrayList<>(found);
+        return out;
+    }
+
+    private interface Sink {
+        void publish(OllamaServerFinder.Server s);
+        /** Checks in the background that an Ollama answers at url, then publishes it. */
+        void verify(String url);
     }
 
     /**
-     * Non-blocking NIO Selector probe of the local subnet (device's /24 first, then remaining /24s
-     * up to /20) on port 11434; stops once 2+ servers are confirmed.
+     * The Android Emulator has no real LAN, so mDNS and the subnet scan are pointless there. The
+     * development PC is tried at 127.0.0.1 (works after {@code adb reverse tcp:11434 tcp:11434})
+     * and at 10.0.2.2 (the emulator's host alias).
+     *
+     * Note (issue #1): on emulators whose default network is the virtual Wi-Fi (wlan0), app
+     * sockets cannot reach 10.0.2.2 at all, and apps are not allowed to bind to the other
+     * network (EPERM), so "adb reverse" is the dependable route there.
      */
-    private static List<String> scanLocalSubnet(Set<String> alreadyFound) {
-        List<int[]> blocks = localSubnetBlocks();
-        if (blocks.isEmpty()) return Collections.emptyList();
-
-        List<String> discovered = new ArrayList<>();
-        for (int[] block : blocks) {
-            if (alreadyFound.size() + discovered.size() >= 2) break;
-            List<String> openUrls = probeBlockWithSelector(block[0], block[1]);
-            for (String url : openUrls) {
-                if (!alreadyFound.contains(url) && !discovered.contains(url) && isReachable(url)) {
-                    discovered.add(url);
-                }
-            }
+    private static OllamaServerFinder.Server discoverOnEmulator() {
+        for (String url : EMULATOR_URLS) {
+            if (isReachable(url, 1000)) return new OllamaServerFinder.Server(null, url, null);
         }
-        return discovered;
+        return null;
     }
 
-    private static List<String> probeBlockWithSelector(int start, int end) {
-        List<String> openUrls = new ArrayList<>();
-        List<SocketChannel> channels = new ArrayList<>(254);
+    /**
+     * Non-blocking NIO scan of the local subnets on port 11434. The device's own /24 is probed
+     * first, then the rest up to /20, in batches over one Selector. Hits are verified (and
+     * published) in parallel by the sink. Stops when cancelled.
+     */
+    private static void scanLocalSubnet(AtomicBoolean cancel, Sink sink) {
+        List<Integer> addrs = localScanAddresses();
+        for (int i = 0; i < addrs.size() && !cancel.get(); i += SCAN_BATCH) {
+            probeBatch(addrs.subList(i, Math.min(addrs.size(), i + SCAN_BATCH)), cancel, sink);
+        }
+    }
+
+    private static String ipString(int addr) {
+        return ((addr >>> 24) & 0xFF) + "." + ((addr >>> 16) & 0xFF) + "."
+                + ((addr >>> 8) & 0xFF) + "." + (addr & 0xFF);
+    }
+
+    private static void probeBatch(List<Integer> batch, AtomicBoolean cancel, Sink sink) {
+        List<SocketChannel> channels = new ArrayList<>(batch.size());
         try (Selector selector = Selector.open()) {
-            for (int addr = start; addr <= end; addr++) {
-                String ip = ((addr >>> 24) & 0xFF) + "."
-                        + ((addr >>> 16) & 0xFF) + "."
-                        + ((addr >>> 8) & 0xFF) + "."
-                        + (addr & 0xFF);
+            for (int addr : batch) {
+                String ip = ipString(addr);
                 SocketChannel ch = null;
                 try {
                     ch = SocketChannel.open();
                     ch.configureBlocking(false);
                     if (ch.connect(new InetSocketAddress(ip, DEFAULT_PORT))) {
-                        openUrls.add("http://" + ip + ":" + DEFAULT_PORT);
+                        sink.verify("http://" + ip + ":" + DEFAULT_PORT);
                         ch.close();
                     } else {
                         ch.register(selector, SelectionKey.OP_CONNECT, ip);
@@ -314,10 +411,10 @@ public final class Ollama4School {
             }
 
             long deadline = System.currentTimeMillis() + SUBNET_PROBE_TIMEOUT_MS;
-            while (!selector.keys().isEmpty()) {
+            while (!selector.keys().isEmpty() && !cancel.get()) {
                 long left = deadline - System.currentTimeMillis();
                 if (left <= 0) break;
-                selector.select(left);
+                selector.select(Math.min(left, 50));
                 Iterator<SelectionKey> it = selector.selectedKeys().iterator();
                 while (it.hasNext()) {
                     SelectionKey key = it.next();
@@ -327,9 +424,7 @@ public final class Ollama4School {
                     String ip = (String) key.attachment();
                     key.cancel();
                     try {
-                        if (ch.finishConnect()) {
-                            openUrls.add("http://" + ip + ":" + DEFAULT_PORT);
-                        }
+                        if (ch.finishConnect()) sink.verify("http://" + ip + ":" + DEFAULT_PORT);
                     } catch (IOException ignored) {
                     } finally {
                         try { ch.close(); } catch (IOException ignored) { }
@@ -344,12 +439,11 @@ public final class Ollama4School {
                 }
             }
         }
-        return openUrls;
     }
 
-    /** Returns /24 [start, end] blocks ordered with the device's own /24 first. */
-    private static List<int[]> localSubnetBlocks() {
-        List<int[]> blocks = new ArrayList<>();
+    /** Host addresses to probe on every up Wi-Fi/Ethernet interface (see ScanAddresses). */
+    private static List<Integer> localScanAddresses() {
+        Set<Integer> out = new LinkedHashSet<>();
         try {
             Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
             while (ifaces != null && ifaces.hasMoreElements()) {
@@ -357,31 +451,17 @@ public final class Ollama4School {
                 if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
                 for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
                     InetAddress addr = ia.getAddress();
-                    if (addr instanceof Inet4Address && !addr.isLoopbackAddress() && addr.isSiteLocalAddress()) {
-                        int prefix = Math.max(MIN_SCAN_PREFIX, Math.min(30, ia.getNetworkPrefixLength()));
-                        byte[] b = addr.getAddress();
-                        int ip = ((b[0] & 0xFF) << 24) | ((b[1] & 0xFF) << 16)
-                                | ((b[2] & 0xFF) << 8) | (b[3] & 0xFF);
-                        int mask = prefix == 0 ? 0 : (0xFFFFFFFF << (32 - prefix));
-                        int net = ip & mask;
-                        int bcast = net | ~mask;
-                        if (prefix >= 24) {
-                            if (bcast - net >= 2) blocks.add(new int[]{net + 1, bcast - 1});
-                        } else {
-                            int own24 = ip & 0xFFFFFF00;
-                            blocks.add(new int[]{own24 + 1, own24 + 254});
-                            for (int base = net; (base & mask) == net; base += 256) {
-                                if (base != own24) {
-                                    blocks.add(new int[]{base + 1, base + 254});
-                                }
-                            }
-                        }
-                    }
+                    if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress()
+                            || !addr.isSiteLocalAddress()) continue;
+                    byte[] b = addr.getAddress();
+                    int ip = ((b[0] & 0xFF) << 24) | ((b[1] & 0xFF) << 16)
+                            | ((b[2] & 0xFF) << 8) | (b[3] & 0xFF);
+                    out.addAll(ScanAddresses.forInterface(ip, ia.getNetworkPrefixLength()));
                 }
             }
         } catch (IOException ignored) {
         }
-        return blocks;
+        return new ArrayList<>(out);
     }
 
     private static void remember(Context context, List<String> urls) {
@@ -404,37 +484,48 @@ public final class Ollama4School {
 
     /** Fast check (2 s) that an Ollama server answers at url. */
     static boolean isReachable(String url) {
+        return isReachable(url, QUICK_CHECK_TIMEOUT_MS);
+    }
+
+    static boolean isReachable(String url, int timeoutMs) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url + "/api/version").openConnection();
-            c.setConnectTimeout(QUICK_CHECK_TIMEOUT_MS);
-            c.setReadTimeout(QUICK_CHECK_TIMEOUT_MS);
+            c.setConnectTimeout(timeoutMs);
+            c.setReadTimeout(timeoutMs);
             return c.getResponseCode() == 200;
         } catch (IOException e) {
+            android.util.Log.d("Ollama4School", "no answer from " + url + ": " + e);
             return false;
         } finally {
             if (c != null) c.disconnect();
         }
     }
 
-    /** The server's first installed model, or DEFAULT_MODEL. */
+    /** The model the server has loaded (the one it preloads), else its first installed one, else DEFAULT_MODEL. */
     private static String pickModel(String url) {
+        List<String> names = fetchModelNames(url + "/api/ps");
+        if (names.isEmpty()) names = fetchModelNames(url + "/api/tags");
+        return names.isEmpty() ? DEFAULT_MODEL : names.get(0);
+    }
+
+    private static List<String> fetchModelNames(String endpoint) {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(url + "/api/tags").openConnection();
+            c = (HttpURLConnection) new URL(endpoint).openConnection();
             c.setConnectTimeout(QUICK_CHECK_TIMEOUT_MS);
             c.setReadTimeout(QUICK_CHECK_TIMEOUT_MS * 2);
             try (java.io.Reader r = new java.io.InputStreamReader(c.getInputStream(), "UTF-8")) {
-                JsonArray models = JsonParser.parseReader(r).getAsJsonObject().getAsJsonArray("models");
-                if (models != null && models.size() > 0) {
-                    return models.get(0).getAsJsonObject().get("name").getAsString();
-                }
+                StringBuilder sb = new StringBuilder();
+                char[] buf = new char[4096];
+                for (int n; (n = r.read(buf)) > 0; ) sb.append(buf, 0, n);
+                return ModelList.parseNames(sb.toString());
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            return Collections.emptyList();
         } finally {
             if (c != null) c.disconnect();
         }
-        return DEFAULT_MODEL;
     }
 
     private static String stripSlash(String s) {

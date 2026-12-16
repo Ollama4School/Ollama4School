@@ -10,12 +10,13 @@ title: Troubleshooting
 | Discovery finds nothing, but IPs work | The Wi-Fi blocks multicast or isolates clients (common on guest networks). Use fixed URLs with `connect(ctx, urls...)` and DHCP reservations |
 | Only one PC is found though several run | Old installs all advertise `OLLAMA_SERVER`. Re-run `Install.cmd` on each so names are unique |
 | Discovery fails on a PC in a "Public" network | mDNS is blocked on Public networks. Keep `-SetPrivateNetwork $true` or set the network to Private |
-| Works on a phone, not in the emulator | The emulator can't see LAN mDNS. Use a real phone or `http://10.0.2.2:11434` |
 | `Cleartext HTTP traffic not permitted` | Add `android:usesCleartextTraffic="true"` to `<application>` |
 | Gradle: `No matching variant of com.github.Ollama4School:Ollama4School ... library elements 'aar'` | The library is an Android library (`.aar`). Your project is a plain Java/Kotlin JVM project (`java` plugin, no Android plugin). Use it from an Android app module (`com.android.application`, `minSdk 21+`). To use it from a plain JVM project, see "Using the library outside Android" in the [Android guide](android-guide.md) |
 | `NetworkOnMainThreadException` | Every call blocks; run it on a background thread |
-| Answers are slow | Normal on CPU: 3–13 s per reply. Add more PCs, or use a smaller model |
+| Answers are slow | Normal on CPU: several seconds per reply. Add more PCs, or use a smaller model (`-Model gemma4:e2b`) |
 | First start takes very long | The model is being downloaded; wait for the log to say it is loaded |
 | App can't connect to a PC from another PC | Firewall rule for TCP 11434 is missing; re-run `Install.cmd` |
+| Works on a phone, not in the Android Emulator | The emulator has no real LAN. Start Ollama on your PC and run `adb reverse tcp:11434 tcp:11434`; the library then connects to `127.0.0.1:11434`. (`10.0.2.2` does not work on emulators whose default network is the virtual Wi-Fi.) |
+| Which model is a PC using? | Run `OllamaServer.ps1 -Status` on it. Change it with `-SetModel <name>` |
 
 Still stuck? Open an issue at <https://github.com/Ollama4School/Ollama4School/issues> with the log file contents.

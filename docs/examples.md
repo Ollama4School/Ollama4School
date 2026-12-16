@@ -44,10 +44,10 @@ ai.ask("I got x = 3, is that right?");   // remembers the first question
 Ollama4School.connect(ctx, "http://192.168.1.20:11434", "http://192.168.1.21:11434");
 ```
 
-**Emulator**
+**Emulator** (run `adb reverse tcp:11434 tcp:11434` once, with Ollama on the development PC)
 
 ```java
-Ollama4School.connect(ctx, "http://10.0.2.2:11434");
+Ollama4School.connect(ctx);
 ```
 
 **Pool statistics**
@@ -62,7 +62,14 @@ ai.pool().stats();       // answers per PC
 **Different model**
 
 ```java
-ai.setModel("lfm2.5:24b");   // must be installed on the PCs (-Model)
+ai.setModel("gemma4:e2b");   // must be installed on the PCs (-Model / -SetModel)
+```
+
+**Let the user pick a model** (loaded models first, then alphabetical)
+
+```java
+List<Ollama4School.ModelInfo> models = ai.listModels();   // only models every PC has
+ai.setModel(models.get(0).name);
 ```
 
 ## Desktop test without Android

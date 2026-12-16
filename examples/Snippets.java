@@ -48,7 +48,7 @@ public class Snippets {
 
     /** 5. Android emulator talking to Ollama on the development PC. */
     static void emulator(Context ctx) throws IOException {
-        Ollama4School ai = Ollama4School.connect(ctx, "http://10.0.2.2:11434");
+        Ollama4School ai = Ollama4School.connect(ctx); // after: adb reverse tcp:11434 tcp:11434
         System.out.println(ai.ask("Hello!").content);
     }
 
@@ -71,7 +71,7 @@ public class Snippets {
     /** 8. Use a different model (must be installed on the PCs). */
     static void otherModel(Context ctx) throws IOException {
         Ollama4School ai = Ollama4School.connect(ctx);
-        ai.setModel("lfm2.5:24b");
+        ai.setModel("gemma4:e2b");
         System.out.println(ai.ask("Summarise the French Revolution in two sentences.").content);
     }
 }

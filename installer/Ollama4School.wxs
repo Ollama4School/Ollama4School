@@ -16,8 +16,8 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- Configurable via msiexec (e.g. msiexec /i Ollama4School.msi /qn MODEL=lfm2.5:24b) -->
-    <Property Id="MODEL" Value="lfm2.5:8b" />
+    <!-- Configurable via msiexec (e.g. msiexec /i Ollama4School.msi /qn MODEL=gemma4:e2b) -->
+    <Property Id="MODEL" Value="gemma4:e4b" />
     <Property Id="PORT" Value="11434" />
     <Property Id="SERVICENAME" Secure="yes" />
     <WixVariable Id="WixUILicenseRtf" Value="installer\License.rtf" />

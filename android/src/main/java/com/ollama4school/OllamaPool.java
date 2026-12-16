@@ -14,8 +14,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -48,8 +48,8 @@ import okio.BufferedSource;
  *
  * Usage:
  *   OllamaPool pool = new OllamaPool(Arrays.asList("http://192.168.1.20:11434", "http://192.168.1.21:11434"));
- *   OllamaOkHttpClient.Reply r = pool.chat("lfm2.5:8b", messages);
- *   pool.chatStream("lfm2.5:8b", messages, token -> ...);  // callbacks run on a pool thread
+ *   OllamaOkHttpClient.Reply r = pool.chat("gemma4:e4b", messages);
+ *   pool.chatStream("gemma4:e4b", messages, token -> ...);  // callbacks run on a pool thread
  *
  * Every method blocks: call from a background thread on Android.
  */
@@ -68,8 +68,9 @@ public final class OllamaPool {
 
     private final List<String> servers = new CopyOnWriteArrayList<>();
     private final Map<String, Long> downUntil = new ConcurrentHashMap<>();
-    private final Map<String, AtomicInteger> answered = new ConcurrentHashMap<>();
-    private final Collection<Call> inFlight = ConcurrentHashMap.newKeySet();
+    private final ConcurrentMap<String, AtomicInteger> answered = new ConcurrentHashMap<>();
+    private final Collection<Call> inFlight =
+            Collections.newSetFromMap(new ConcurrentHashMap<Call, Boolean>());
     private volatile int fanout = 2;
     private volatile Boolean think;
     private volatile String lastServer;
@@ -181,7 +182,7 @@ public final class OllamaPool {
         private final ArrayDeque<String> waiting;
         private final String json;
         private final OllamaOkHttpClient.StreamListener listener;
-        private final CompletableFuture<OllamaOkHttpClient.Reply> result = new CompletableFuture<>();
+        private final Result<OllamaOkHttpClient.Reply> result = new Result<>();
         // guarded by this
         private final List<Call> calls = new ArrayList<>();
         private final Set<Call> dead = new HashSet<>(); // cancelled by the watchdog
@@ -263,7 +264,13 @@ public final class OllamaPool {
                     line = nextLine(src);
                 }
                 lastServer = url;
-                answered.computeIfAbsent(url, k -> new AtomicInteger()).incrementAndGet();
+                AtomicInteger count = answered.get(url);
+                if (count == null) {
+                    AtomicInteger fresh = new AtomicInteger();
+                    count = answered.putIfAbsent(url, fresh);
+                    if (count == null) count = fresh;
+                }
+                count.incrementAndGet();
                 result.complete(c.finish());
             } catch (IOException | RuntimeException caught) {
                 synchronized (this) {
@@ -306,6 +313,36 @@ public final class OllamaPool {
         Collections.shuffle(down);
         healthy.addAll(down);
         return healthy;
+    }
+
+    /**
+     * A value that is set once and awaited. Replaces CompletableFuture (needs API 24) so the
+     * library keeps working on minSdk 21 without core-library desugaring. First completion wins.
+     */
+    private static final class Result<T> {
+        private T value;
+        private Throwable error;
+        private boolean done;
+
+        synchronized void complete(T v) {
+            if (done) return;
+            value = v;
+            done = true;
+            notifyAll();
+        }
+
+        synchronized void completeExceptionally(Throwable t) {
+            if (done) return;
+            error = t;
+            done = true;
+            notifyAll();
+        }
+
+        synchronized T get() throws InterruptedException, ExecutionException {
+            while (!done) wait();
+            if (error != null) throw new ExecutionException(error);
+            return value;
+        }
     }
 
     private static String nextLine(BufferedSource src) throws IOException {

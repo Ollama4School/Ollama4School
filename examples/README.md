@@ -3,7 +3,7 @@
 | File | Shows |
 |---|---|
 | `ChatActivity.java` + `activity_chat.xml` + `AndroidManifest.xml` | A complete chat screen with streaming, Stop and New chat |
-| `Snippets.java` | Short examples: ask, conversation, streaming, fixed PCs, emulator, pool stats, refresh, other model |
+| `Snippets.java` | Short examples: ask, conversation, streaming, fixed PCs, emulator, pool stats, refresh, other model, model list |
 | `ConsoleExample.java` | Use `OllamaPool` from a desktop JVM |
 
 Copy the files into an Android app that depends on the library (see the [manual](https://ollama4school.gitbook.io/ollama4school)).

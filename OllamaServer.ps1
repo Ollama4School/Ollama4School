@@ -11,7 +11,7 @@
       1. Downloads/extracts the standalone Ollama build to C:\Ollama if missing
       2. Opens TCP 11434 in Windows Firewall and allows mDNS (UDP 5353)
       3. Starts `ollama serve` bound to 0.0.0.0:11434 (LAN-reachable)
-      4. Pulls the model (default lfm2.5:8b) and preloads it into memory
+      4. Pulls the model (default gemma4:e4b) and preloads it into memory
       5. Advertises the server on the LAN via mDNS / DNS-SD:
            - service  OLLAMA_SERVER._ollama._tcp.local  (port 11434, TXT: path, model, url)
              pointing at <COMPUTERNAME>.local, which Windows answers with the current IP
@@ -25,7 +25,17 @@
 
 .EXAMPLE
     # Different model / name:
-    powershell -ExecutionPolicy Bypass -File .\OllamaServer.ps1 -Install -Model lfm2.5:24b -ServiceName CLASSROOM_AI
+    powershell -ExecutionPolicy Bypass -File .\OllamaServer.ps1 -Install -Model gemma4:e2b -ServiceName CLASSROOM_AI
+
+.EXAMPLE
+    # Change the model later, without reinstalling (elevated PowerShell). The running server pulls
+    # and loads it within ~30 s, then unloads the old one and re-advertises:
+    powershell -ExecutionPolicy Bypass -File C:\Ollama4School\OllamaServer.ps1 -SetModel gemma4:e2b
+
+.EXAMPLE
+    # Show what this PC is doing: configured model, model in memory, installed models, IP, task state
+    # (no administrator rights needed):
+    powershell -ExecutionPolicy Bypass -File C:\Ollama4School\OllamaServer.ps1 -Status
 
 .EXAMPLE
     # Remove the boot task and firewall rules (keeps C:\Ollama and models):
@@ -35,7 +45,9 @@
 param(
     [switch]$Install,
     [switch]$Uninstall,
-    [string]$Model       = 'lfm2.5:8b',
+    [switch]$Status,                         # report model in use, installed models, IP, task state
+    [string]$SetModel,                       # change the served model without reinstalling
+    [string]$Model       = 'gemma4:e4b',
     [string]$ServiceName = "OLLAMA_SERVER-$env:COMPUTERNAME",  # DNS-SD instance name, unique per PC
     [int]   $Port        = 11434,
     [string]$OllamaDir   = 'C:\Ollama',
@@ -48,6 +60,7 @@ $TaskName   = 'Ollama4School'
 $OllamaExe  = Join-Path $OllamaDir 'ollama.exe'
 $ModelsDir  = Join-Path $OllamaDir 'models'
 $LogFile    = Join-Path $InstallDir 'ollama4school.log'
+$ConfigFile = Join-Path $InstallDir 'config.json'   # {"model": "..."}: survives reboots, wins over the task's -Model
 $ZipUrl     = 'https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip'
 
 function Write-Log([string]$Message) {
@@ -62,6 +75,23 @@ function Write-Log([string]$Message) {
             $fs.Write($bytes, 0, $bytes.Length); $fs.Close(); return
         } catch { Start-Sleep -Milliseconds 200 }
     }
+}
+
+function Read-Config {
+    if (Test-Path $ConfigFile) {
+        try { return Get-Content $ConfigFile -Raw | ConvertFrom-Json } catch { Write-Log "config.json unreadable: $($_.Exception.Message)" }
+    }
+    return [pscustomobject]@{ model = $null }
+}
+
+function Save-Config([string]$ModelName) {
+    New-Item -ItemType Directory -Force $InstallDir | Out-Null
+    (@{ model = $ModelName } | ConvertTo-Json) | Set-Content -Path $ConfigFile -Encoding UTF8
+}
+
+function Test-ModelName([string]$Name) {
+    # e.g. gemma4:e4b, llama3.2, hf.co/user/repo:Q4_K_M
+    $Name -match '^[A-Za-z0-9][A-Za-z0-9._:/\-]{0,127}$'
 }
 
 function Assert-Admin {
@@ -268,6 +298,73 @@ function Initialize-Model {
     Write-Log "$Model is ready"
 }
 
+function Get-LoadedModels {
+    try { @((Invoke-RestMethod "http://127.0.0.1:$Port/api/ps" -TimeoutSec 3).models) } catch { @() }
+}
+
+function Switch-Model([string]$NewModel) {
+    # Pull + load the new model first so the PC keeps answering with the old one meanwhile,
+    # then free the old model's memory (keep_alive is -1, it would otherwise stay loaded).
+    $old = $script:Model
+    $script:Model = $NewModel
+    try {
+        Initialize-Model
+    } catch {
+        $script:Model = $old
+        throw
+    }
+    if ($old -and $old -ne $NewModel) {
+        try {
+            Invoke-RestMethod "http://127.0.0.1:$Port/api/generate" -Method Post -TimeoutSec 30 `
+                -Body (@{ model = $old; keep_alive = 0 } | ConvertTo-Json) | Out-Null
+        } catch { }
+    }
+    Write-Log "Now serving $NewModel (was $old)"
+}
+
+# ---------------------------------------------------------------------------
+# -Status / -SetModel
+# ---------------------------------------------------------------------------
+if ($Status) {
+    $cfg = Read-Config
+    Write-Host ''
+    Write-Host ('Configured model : ' + $(if ($cfg.model) { $cfg.model } else { "$Model (default, no config.json yet)" }))
+    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    Write-Host ('Boot task        : ' + $(if ($task) { $task.State } else { 'not installed' }))
+    try {
+        $v = Invoke-RestMethod "http://127.0.0.1:$Port/api/version" -TimeoutSec 3
+        Write-Host "Ollama           : running, version $($v.version), port $Port"
+        $loaded = Get-LoadedModels
+        Write-Host ('Model in memory  : ' + $(if ($loaded.Count) { ($loaded | ForEach-Object { "$($_.name) ($([math]::Round($_.size/1GB,1)) GB)" }) -join ', ' } else { 'none loaded' }))
+        Write-Host 'Installed models :'
+        (Invoke-RestMethod "http://127.0.0.1:$Port/api/tags" -TimeoutSec 3).models |
+            ForEach-Object { Write-Host ("  {0}  {1} GB" -f $_.name, [math]::Round($_.size/1GB,1)) }
+    } catch {
+        Write-Host "Ollama           : not answering on port $Port ($($_.Exception.Message))"
+    }
+    $ip = Get-LanIPv4
+    Write-Host ('LAN address      : ' + $(if ($ip) { "http://${ip}:$Port" } else { 'none' }))
+    if (Test-Path $LogFile) {
+        Write-Host 'Last log lines   :'
+        Get-Content $LogFile -Tail 5 | ForEach-Object { Write-Host "  $_" }
+    }
+    return
+}
+
+if ($SetModel) {
+    Assert-Admin
+    if (-not (Test-ModelName $SetModel)) { throw "'$SetModel' does not look like an Ollama model name (e.g. gemma4:e4b)." }
+    if (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
+        throw "Ollama4School is not installed on this PC. Run with -Install -Model $SetModel instead."
+    }
+    Save-Config $SetModel
+    Write-Log "Model set to $SetModel (config.json)"
+    if ((Get-ScheduledTask -TaskName $TaskName).State -ne 'Running') { Start-ScheduledTask -TaskName $TaskName }
+    Write-Host "Done. The running server switches within about 30 seconds (the download of a new model can take longer)."
+    Write-Host "Check progress with -Status or in $LogFile"
+    return
+}
+
 # ---------------------------------------------------------------------------
 # -Install / -Uninstall
 # ---------------------------------------------------------------------------
@@ -276,6 +373,9 @@ if ($Install) {
     New-Item -ItemType Directory -Force $InstallDir | Out-Null
     $target = Join-Path $InstallDir 'OllamaServer.ps1'
     if ($PSCommandPath -ne $target) { Copy-Item $PSCommandPath $target -Force }
+    # An explicit -Model (or a first install) sets the model; a plain re-install keeps a model
+    # chosen earlier with -SetModel.
+    if ($PSBoundParameters.ContainsKey('Model') -or -not (Test-Path $ConfigFile)) { Save-Config $Model }
 
     $taskArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$target`" " +
                 "-Model `"$Model`" -ServiceName `"$ServiceName`" " +
@@ -312,6 +412,9 @@ if ($Uninstall) {
 # ---------------------------------------------------------------------------
 try {
     Write-Log '=== Ollama4School starting ==='
+    $cfg = Read-Config
+    if ($cfg.model) { $Model = $cfg.model }     # -SetModel beats the -Model baked into the task
+    Write-Log "Model: $Model"
     Install-Ollama
     Set-NetworkAccess
     $proc = Start-OllamaProcess
@@ -326,11 +429,30 @@ try {
     Write-Log 'Sleep disabled while serving'
 
     $currentIp = $null
+    $lastLoggedModel = $null
+    $rejectedModel = $null
     while ($true) {
+        # -SetModel changed config.json: switch without restarting the PC or the task
+        $wanted = (Read-Config).model
+        if ($wanted -and $wanted -ne $Model -and $wanted -ne $rejectedModel) {
+            Write-Log "Model change requested: $Model -> $wanted"
+            try {
+                Switch-Model $wanted
+                $currentIp = $null          # re-advertise with the new model in the TXT record
+            } catch {
+                Write-Log "ERROR: could not switch to ${wanted}: $($_.Exception.Message) (keeping $Model)"
+                $rejectedModel = $wanted    # don't retry the same bad name every 30 s
+            }
+        }
         if ($proc.HasExited) {
             Write-Log "ollama serve exited (code $($proc.ExitCode)) - restarting"
             $proc = Start-OllamaProcess
             Initialize-Model
+        }
+        $loadedNow = (Get-LoadedModels | ForEach-Object { $_.name }) -join ', '
+        if ($loadedNow -ne $lastLoggedModel) {
+            Write-Log ('Model in memory: ' + $(if ($loadedNow) { $loadedNow } else { 'none' }))
+            $lastLoggedModel = $loadedNow
         }
         $ip = Get-LanIPv4
         if ($ip -and $ip -ne $currentIp) {

@@ -10,9 +10,9 @@ Package `com.ollama4school`. All network methods block and throw `IOException`.
 
 | Member | Description |
 |---|---|
-| `static connect(Context)` | Discovers all PCs (mDNS, ~5 s) plus remembered PCs that still answer |
+| `static connect(Context)` | Finds PCs by mDNS, a local subnet scan and remembered PCs, all at once; returns about 0.5 s after the first PC answers. On the Android Emulator it connects to the development PC (`127.0.0.1:11434` after `adb reverse`, or `10.0.2.2:11434`) |
 | `static connect(Context, String... urls)` | Uses only the given PCs, e.g. `http://192.168.1.20:11434` |
-| `refreshServers(Context)` | Searches again, keeps the conversation |
+| `refreshServers(Context)` | Searches again, waiting longer than `connect` so every PC is collected; keeps the conversation |
 | `static forgetServers(Context)` | Clears remembered PCs |
 | `ask(String)` | Sends a question, returns an `OllamaOkHttpClient.Reply` |
 | `askStream(String, StreamListener)` | Same, delivering tokens as they are generated |
@@ -20,10 +20,15 @@ Package `com.ollama4school`. All network methods block and throw `IOException`.
 | `reset()` | New conversation, keeps system prompt |
 | `cancel()` | Stops the current answer |
 | `setThink(Boolean)` | Enable/disable/auto model reasoning |
-| `setModel(String)` / `getModel()` | Model name, default `lfm2.5:8b` |
+| `listModels()` | Models installed on every connected PC as `ModelInfo(name, loaded)`; models loaded in memory first, then alphabetical |
+| `setModel(String)` / `getModel()` | Model name, default `gemma4:e4b` |
 | `getServers()` | URLs of PCs in use |
 | `getLastServer()` | PC that answered last |
 | `pool()` | The underlying `OllamaPool` |
+
+### ModelInfo
+
+`Ollama4School.ModelInfo` has `name` and `loaded` (true if a PC currently holds the model in memory, so it answers without a loading delay).
 
 ## OllamaOkHttpClient
 
@@ -48,6 +53,7 @@ Plain Java load balancer across several PCs.
 
 - `SERVICE_TYPE` = `_ollama._tcp`
 - `findAll(Context, long windowMs)` – list of `Server(name, url, model)`
+- `findAll(Context, long windowMs, Listener, AtomicBoolean cancel)` – same, but reports each `Server` to the `Listener` as soon as it is resolved and returns early when `cancel` becomes true
 - `find(Context, String name, long timeoutMs)` – one PC by name
 
 ## ThinkSplitter

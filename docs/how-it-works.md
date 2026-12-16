@@ -6,7 +6,13 @@ title: How it works
 
 ## Discovery
 
-Each server PC announces itself over mDNS/DNS-SD as `OLLAMA_SERVER-<COMPUTERNAME>._ollama._tcp` on port 11434, with the model name in its TXT record. `Ollama4School.connect` listens for about 5 seconds with Android's `NsdManager`, and also tries PCs that worked last time.
+Each server PC announces itself over mDNS/DNS-SD as `OLLAMA_SERVER-<COMPUTERNAME>._ollama._tcp` on port 11434, with the model name in its TXT record. `Ollama4School.connect` runs three searches at once (Android's `NsdManager`, the PCs that worked last time, and a fast non-blocking scan of the local subnet) and returns about half a second after the first PC answers. `refreshServers` then collects any others.
+
+On the Android Emulator there is no LAN, so none of this applies: the library connects to the development PC at `127.0.0.1:11434` (after `adb reverse tcp:11434 tcp:11434`) or `10.0.2.2:11434`.
+
+## Models
+
+Every PC serves the same model (default `gemma4:e4b`) and keeps it loaded in memory. `Ollama4School.connect` uses the model a PC has loaded; `listModels()` offers the models installed on every connected PC, loaded ones first. See [Choosing a model](models.md).
 
 ## Load balancing
 
@@ -24,4 +30,4 @@ Set `pool().setFanout(1)` for a plain random choice.
 
 ## Capacity
 
-Each PC produces about 20–25 tokens/s on its CPU. With N PCs, roughly N students are served at once; the rest queue. `askStream` lets students watch the answer appear. `lfm2.5:8b` reasons before answering, so a reply takes 3–13 s.
+Each PC produces a few tokens/s on its CPU (model- and CPU-dependent; see the model comparison in `docs/models.md`). With N PCs, roughly N students are served at once; the rest queue. `askStream` lets students watch the answer appear.

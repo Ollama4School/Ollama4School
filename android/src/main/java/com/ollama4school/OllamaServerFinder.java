@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Finds Ollama servers set up with OllamaServer.ps1 on the local network.
@@ -29,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  *
  * Usage:
  *   OllamaServerFinder.Server s = OllamaServerFinder.find(context, null, 8000);
- *   // s.url = "http://192.168.1.20:11434", s.model = "lfm2.5:8b"
+ *   // s.url = "http://192.168.1.20:11434", s.model = "gemma4:e4b"
  */
 public final class OllamaServerFinder {
 
@@ -55,6 +56,11 @@ public final class OllamaServerFinder {
         }
     }
 
+    /** Called on a background thread as soon as each server is resolved. */
+    public interface Listener {
+        void onServer(Server server);
+    }
+
     private OllamaServerFinder() { }
 
     /**
@@ -62,7 +68,7 @@ public final class OllamaServerFinder {
      * (case-insensitive). Throws IOException if none is found within {@code timeoutMs}.
      */
     public static Server find(Context context, String name, long timeoutMs) throws IOException {
-        List<Server> found = search(context, name, timeoutMs, true);
+        List<Server> found = search(context, name, timeoutMs, true, null, null);
         if (found.isEmpty()) {
             throw new IOException("No Ollama server" + (name != null ? " named " + name : "")
                     + " found on this network (is the phone on the same Wi-Fi as the PC?)");
@@ -72,13 +78,24 @@ public final class OllamaServerFinder {
 
     /** Lists every server found within {@code windowMs} (for letting the user pick one). */
     public static List<Server> findAll(Context context, long windowMs) throws IOException {
-        return search(context, null, windowMs, false);
+        return search(context, null, windowMs, false, null, null);
+    }
+
+    /**
+     * Like findAll(), but reports every server to {@code listener} the moment it is resolved and
+     * returns early when {@code cancel} becomes true. Lets callers act on the first hit instead of
+     * waiting for the whole window.
+     */
+    public static List<Server> findAll(Context context, long windowMs, Listener listener,
+                                       AtomicBoolean cancel) throws IOException {
+        return search(context, null, windowMs, false, listener, cancel);
     }
 
     // ---------------------------------------------------------------- implementation
 
     private static List<Server> search(Context context, String wantedName, long timeoutMs,
-                                       boolean stopAtFirst) throws IOException {
+                                       boolean stopAtFirst, Listener listener,
+                                       AtomicBoolean cancel) throws IOException {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             throw new IllegalStateException("OllamaServerFinder blocks; call it off the main thread");
         }
@@ -93,14 +110,16 @@ public final class OllamaServerFinder {
             lock.setReferenceCounted(false);
             try { lock.acquire(); } catch (SecurityException ignored) { lock = null; }
         }
-        Search s = new Search(nsd, wantedName, stopAtFirst);
+        Search s = new Search(nsd, wantedName, stopAtFirst, listener);
         try {
             nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, s);
             synchronized (s) {
                 long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
                 long left;
-                while (!s.done && (left = deadline - System.nanoTime()) > 0) {
-                    s.wait(Math.max(1, TimeUnit.NANOSECONDS.toMillis(left)));
+                while (!s.done && (cancel == null || !cancel.get())
+                        && (left = deadline - System.nanoTime()) > 0) {
+                    // short slices so a cancel flag is noticed quickly
+                    s.wait(Math.max(1, Math.min(50, TimeUnit.NANOSECONDS.toMillis(left))));
                 }
                 if (s.error != null && s.results.isEmpty()) throw new IOException(s.error);
                 return new ArrayList<>(s.results);
@@ -124,6 +143,7 @@ public final class OllamaServerFinder {
         final NsdManager nsd;
         final String wantedName;
         final boolean stopAtFirst;
+        final Listener listener;
         final List<Server> results = new ArrayList<>();
         final ArrayDeque<NsdServiceInfo> queue = new ArrayDeque<>();
         final List<String> seen = new ArrayList<>();
@@ -131,7 +151,8 @@ public final class OllamaServerFinder {
         String error;
         Object infoCallback; // NsdManager.ServiceInfoCallback on Android 14+
 
-        Search(NsdManager nsd, String wantedName, boolean stopAtFirst) {
+        Search(NsdManager nsd, String wantedName, boolean stopAtFirst, Listener listener) {
+            this.listener = listener;
             this.nsd = nsd;
             this.wantedName = wantedName;
             this.stopAtFirst = stopAtFirst;
@@ -179,6 +200,7 @@ public final class OllamaServerFinder {
             });
         }
 
+        @android.annotation.TargetApi(34) // only called when SDK_INT >= 34
         private void resolveApi34(NsdServiceInfo info) {
             NsdManager.ServiceInfoCallback cb = new NsdManager.ServiceInfoCallback() {
                 @Override public void onServiceUpdated(NsdServiceInfo r) {
@@ -205,6 +227,7 @@ public final class OllamaServerFinder {
             Server s = toServer(info, host);
             if (s != null) {
                 results.add(s);
+                if (listener != null) listener.onServer(s);
                 if (stopAtFirst) { finish(); return; }
             }
             resolveNext();

@@ -19,7 +19,7 @@ public class ConsoleExample {
         messages.add(OllamaOkHttpClient.Message.system("Answer in one sentence."));
         messages.add(OllamaOkHttpClient.Message.user("What is gravity?"));
 
-        pool.chatStream("lfm2.5:8b", messages, token -> System.out.print(token));
+        pool.chatStream("gemma4:e4b", messages, token -> System.out.print(token));
         System.out.println("\n\nAnswered by " + pool.lastServer());
         System.out.println("Stats: " + pool.stats());
     }

@@ -20,14 +20,15 @@ It has two parts:
 1. [Server setup](server-setup.md) – prepare the PCs
 2. [Android app guide](android-guide.md) – add the library to an app
 3. [API reference](api-reference.md) – every class and method
-4. [Examples](examples.md) – ready-to-copy code
-5. [How it works](how-it-works.md) – discovery and load balancing
-6. [Troubleshooting](troubleshooting.md)
+4. [Choosing a model](models.md) and [Comparing models](compare-models.md) – default model and how to test others on your PCs
+5. [Examples](examples.md) – ready-to-copy code
+6. [How it works](how-it-works.md) – discovery and load balancing
+7. [Troubleshooting](troubleshooting.md)
 
 ## Quick start
 
 1. On each school PC, double-click `Install.cmd` and accept the admin prompt.
-2. Add the JitPack repository (no login needed) and `implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha12")` to your app (see the [Android guide](android-guide.md), which walks through it stage by stage).
+2. Add the JitPack repository (no login needed) and `implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha13")` to your app (see the [Android guide](android-guide.md), which walks through it stage by stage).
 3. In the app:
 
 ```java

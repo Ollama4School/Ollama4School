@@ -1,0 +1,18 @@
+{
+  "prompts": [
+    { "id": "capitals",   "category": "facts",    "prompt": "מהי בירת ישראל, ומהי בירת צרפת? ענה בקצרה.", "expect": ["ירושלים", "פריז"] },
+    { "id": "capitals2",  "category": "facts",    "prompt": "מהי בירת יפן, ומהי בירת מצרים? ענה בקצרה.", "expect": ["טוקיו", "קהיר"] },
+    { "id": "history",    "category": "facts",    "prompt": "באיזו שנה קמה מדינת ישראל, ומי הכריז על הקמתה?", "expect": ["1948", "בן[\\s\\-־]?גוריון"] },
+    { "id": "chem",       "category": "facts",    "prompt": "מהי הנוסחה הכימית של מים?", "expect": ["H\\s*[2₂]\\s*O"], "allowLatin": true },
+    { "id": "apples",     "category": "math",     "prompt": "לדני יש 12 תפוחים. הוא נתן שליש מהם לדנה ואכל עוד 2. כמה תפוחים נשארו לו? הסבר בקצרה.", "expect": ["(?<![\\d.,])6(?![\\d])"] },
+    { "id": "multiply",   "category": "math",     "prompt": "כמה זה 17 כפול 6? ענה במספר בלבד עם הסבר קצר.", "expect": ["102"] },
+    { "id": "discount",   "category": "math",     "prompt": "מחיר חולצה היה 200 שקלים והוזל ב-25 אחוזים. מה המחיר החדש?", "expect": ["150"] },
+    { "id": "month",      "category": "hebrew",   "prompt": "איזה חודש עברי בא אחרי אדר?", "expect": ["ניסן"] },
+    { "id": "weekday",    "category": "hebrew",   "prompt": "איזה יום בשבוע בא אחרי יום שלישי?", "expect": ["רביעי"] },
+    { "id": "plural",     "category": "hebrew",   "prompt": "מהו הריבוי של המילה 'ספר'?", "expect": ["ספרים"] },
+    { "id": "opposite",   "category": "hebrew",   "prompt": "מהו ההפך של המילה 'גדול'?", "expect": ["קטן"] },
+    { "id": "translate",  "category": "hebrew",   "prompt": "תרגם לעברית: The sun rises in the east.", "expect": ["שמש", "מזרח"] },
+    { "id": "sentence",   "category": "hebrew",   "prompt": "כתוב משפט אחד בעברית תקנית שמכיל את המילה 'ספרייה'.", "expect": ["ספריי"] },
+    { "id": "photosyn",   "category": "tutoring", "prompt": "הסבר בשני משפטים לתלמיד כיתה ז' מהי פוטוסינתזה.", "expect": ["אור|שמש", "חמצן|סוכר|גלוקוז|מזון|אנרגיה"] }
+  ]
+}
