@@ -14,6 +14,9 @@ Package `com.ollama4school`. All network methods block and throw `IOException`.
 | `static connect(Context, String... urls)` | Uses only the given PCs, e.g. `http://192.168.1.20:11434` |
 | `refreshServers(Context)` | Searches again, waiting longer than `connect` so every PC is collected; keeps the conversation |
 | `static forgetServers(Context)` | Clears remembered PCs |
+| `static missingPermissions(Context)` | Runtime permissions still to request before `connect`: `{ACCESS_LOCAL_NETWORK}` on Android 17+ for apps targeting SDK 37+ that do not have it yet, otherwise an empty array |
+| `static hasLocalNetworkPermission(Context)` | `true` if the app may reach PCs on the local network (always `true` before Android 17 or when `targetSdk` ≤ 36) |
+| `LOCAL_NETWORK_PERMISSION` | `"android.permission.ACCESS_LOCAL_NETWORK"` |
 | `ask(String)` | Sends a question, returns an `OllamaOkHttpClient.Reply` |
 | `askStream(String, StreamListener)` | Same, delivering tokens as they are generated |
 | `setSystemPrompt(String)` | Instructions for the model |

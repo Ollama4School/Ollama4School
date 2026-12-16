@@ -87,6 +87,7 @@ public final class OllamaPool {
 
     public OllamaPool(Collection<String> serverUrls) {
         this.http = new OkHttpClient.Builder()
+                .socketFactory(LocalNetwork.socketFactory()) // Wi-Fi even if mobile data is the default
                 .connectTimeout(5, TimeUnit.SECONDS)
                 // time between bytes: includes waiting in a busy PC's queue; dead PCs are
                 // detected by the watchdog instead

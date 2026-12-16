@@ -86,6 +86,7 @@ public class OllamaOkHttpClient {
     public OllamaOkHttpClient(String baseUrl) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.http = new OkHttpClient.Builder()
+                .socketFactory(LocalNetwork.socketFactory()) // Wi-Fi even if mobile data is the default
                 .connectTimeout(10, TimeUnit.SECONDS)
                 // time between bytes: covers the first-load delay and pauses while a model thinks
                 .readTimeout(5, TimeUnit.MINUTES)

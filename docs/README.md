@@ -28,7 +28,8 @@ It has two parts:
 ## Quick start
 
 1. On each school PC, double-click `Install.cmd` and accept the admin prompt.
-2. Add the JitPack repository (no login needed) and `implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha13")` to your app (see the [Android guide](android-guide.md), which walks through it stage by stage).
+2. Add the JitPack repository (no login needed) and `implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha14")` to your app (see the [Android guide](android-guide.md), which walks through it stage by stage).
+   On Android 17+ also ask for local network access once: `Ollama4School.missingPermissions(context)` (see [Stage 4b](android-guide.md#stage-4b-ask-for-local-network-access-android-17-and-newer)).
 3. In the app:
 
 ```java

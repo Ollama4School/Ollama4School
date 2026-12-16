@@ -110,6 +110,7 @@ public final class Ollama4School {
 
     /** Uses these PCs only, without discovery, e.g. "http://192.168.1.20:11434". */
     public static Ollama4School connect(Context context, String... serverUrls) throws IOException {
+        if (!isEmulator()) LocalNetwork.init(context);
         List<String> urls = new ArrayList<>();
         for (String u : serverUrls) {
             String url = stripSlash(u);
@@ -126,6 +127,36 @@ public final class Ollama4School {
         for (OllamaServerFinder.Server s : discover(context, REFRESH_GRACE_MS)) urls.add(s.url);
         pool.setServers(urls);
         remember(context, urls);
+    }
+
+    // ---------------------------------------------------------------- permissions
+
+    /**
+     * Android 17 (API 37) blocks connections to the local network for apps that target SDK 37+,
+     * unless the user allows "local network" access. Without it Android shows its own
+     * "choose a device" picker and finds at most the one PC the user picks.
+     */
+    public static final String LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK";
+    private static final int API_LOCAL_NETWORK = 37;
+
+    /**
+     * Permissions the app still has to ask the user for before {@link #connect(Context)}.
+     * Empty when nothing is needed (older Android, app targets SDK 36 or lower, or already allowed).
+     *
+     *   String[] missing = Ollama4School.missingPermissions(this);
+     *   if (missing.length > 0) permissionLauncher.launch(missing); else startConnecting();
+     */
+    public static String[] missingPermissions(Context context) {
+        return hasLocalNetworkPermission(context)
+                ? new String[0] : new String[] {LOCAL_NETWORK_PERMISSION};
+    }
+
+    /** True if this app may talk to PCs on the local network (always true before Android 17). */
+    public static boolean hasLocalNetworkPermission(Context context) {
+        if (android.os.Build.VERSION.SDK_INT < API_LOCAL_NETWORK) return true;
+        if (context.getApplicationInfo().targetSdkVersion < API_LOCAL_NETWORK) return true;
+        return context.checkSelfPermission(LOCAL_NETWORK_PERMISSION)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
     /** Forgets the remembered PCs. */
@@ -248,6 +279,13 @@ public final class Ollama4School {
                     + "network is the virtual Wi-Fi).");
         }
 
+        if (!isEmulator()) LocalNetwork.init(context); // the emulator reaches the PC via 127.0.0.1/10.0.2.2, not Wi-Fi
+        final boolean localNetworkAllowed = hasLocalNetworkPermission(context);
+        if (!localNetworkAllowed) {
+            android.util.Log.w("Ollama4School", "ACCESS_LOCAL_NETWORK is not granted: Android 17 "
+                    + "blocks the subnet scan and remembered PCs and shows its own device picker. "
+                    + "Request Ollama4School.missingPermissions(context) before connect().");
+        }
         final Set<String> urls = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
         final BlockingQueue<OllamaServerFinder.Server> queue = new LinkedBlockingQueue<>();
         final AtomicBoolean cancel = new AtomicBoolean();
@@ -342,6 +380,11 @@ public final class Ollama4School {
         queue.drainTo(out);
 
         if (out.isEmpty()) {
+            if (!localNetworkAllowed) {
+                throw new IOException("No Ollama server found: this app is not allowed to use the "
+                        + "local network. Ask for Ollama4School.missingPermissions(context) first "
+                        + "(Android 17+).", mdnsError.get());
+            }
             throw new IOException("No Ollama server found on this network (is the phone on the "
                     + "same Wi-Fi as the PCs?)", mdnsError.get());
         }
@@ -395,6 +438,7 @@ public final class Ollama4School {
                 SocketChannel ch = null;
                 try {
                     ch = SocketChannel.open();
+                    LocalNetwork.bind(ch);
                     ch.configureBlocking(false);
                     if (ch.connect(new InetSocketAddress(ip, DEFAULT_PORT))) {
                         sink.verify("http://" + ip + ":" + DEFAULT_PORT);
@@ -490,7 +534,7 @@ public final class Ollama4School {
     static boolean isReachable(String url, int timeoutMs) {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(url + "/api/version").openConnection();
+            c = (HttpURLConnection) LocalNetwork.open(new URL(url + "/api/version"));
             c.setConnectTimeout(timeoutMs);
             c.setReadTimeout(timeoutMs);
             return c.getResponseCode() == 200;
@@ -512,7 +556,7 @@ public final class Ollama4School {
     private static List<String> fetchModelNames(String endpoint) {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(endpoint).openConnection();
+            c = (HttpURLConnection) LocalNetwork.open(new URL(endpoint));
             c.setConnectTimeout(QUICK_CHECK_TIMEOUT_MS);
             c.setReadTimeout(QUICK_CHECK_TIMEOUT_MS * 2);
             try (java.io.Reader r = new java.io.InputStreamReader(c.getInputStream(), "UTF-8")) {

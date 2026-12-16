@@ -49,7 +49,32 @@ public class ChatActivity extends Activity {
             answer.setText("");
         });
 
-        connect();
+        connectWhenAllowed();
+    }
+
+    // Android 17+: the user must allow "local network" access (Nearby devices) once, otherwise
+    // Android blocks the connection to the AI PCs. missingPermissions() is empty when nothing is needed.
+    private static final int ASK_LOCAL_NETWORK = 1;
+
+    private void connectWhenAllowed() {
+        String[] missing = Ollama4School.missingPermissions(this);
+        if (missing.length > 0) {
+            requestPermissions(missing, ASK_LOCAL_NETWORK);   // shows Allow / Don't allow once
+        } else {
+            connect();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != ASK_LOCAL_NETWORK) return;
+        if (Ollama4School.hasLocalNetworkPermission(this)) {
+            connect();
+        } else {
+            status.setText("Allow \"Nearby devices\" so the app can find the AI computers. Tap to retry.");
+            status.setOnClickListener(v -> connectWhenAllowed());
+        }
     }
 
     private void connect() {

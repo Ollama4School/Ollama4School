@@ -17,7 +17,9 @@ No login needed. Add JitPack to `settings.gradle.kts`, then the dependency to `a
 
 ```kotlin
 maven { url = uri("https://jitpack.io") }                                   // in dependencyResolutionManagement.repositories
-implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha13")     // in dependencies
+implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha14")     // in dependencies
 ```
+
+**Android 17+ (`targetSdk` 37):** the app must ask the user for "local network" access (`ACCESS_LOCAL_NETWORK`) before connecting, or Android shows a device picker and only one PC (or none) is found. Use `Ollama4School.missingPermissions(this)`; see Stage 4b of the guide.
 
 Step-by-step instructions are in the [Android guide](https://ollama4school.gitbook.io/ollama4school/android-guide).

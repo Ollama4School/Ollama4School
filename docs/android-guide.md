@@ -69,14 +69,14 @@ Open **`app/build.gradle.kts`** and add one line to `dependencies`:
 
 ```kotlin
 dependencies {
-    implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha13")
+    implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha14")
     // ...your other dependencies
 }
 ```
 
 - The version is the git tag of the release, **including the `v`**. See the [releases](https://github.com/Ollama4School/Ollama4School/tags) for the newest one.
-- Groovy DSL: `implementation 'com.github.Ollama4School:Ollama4School:v1.0.0-alpha13'`
-- Version catalog (`gradle/libs.versions.toml`): add `ollama4school = { module = "com.github.Ollama4School:Ollama4School", version = "v1.0.0-alpha13" }` under `[libraries]` and use `implementation(libs.ollama4school)`.
+- Groovy DSL: `implementation 'com.github.Ollama4School:Ollama4School:v1.0.0-alpha14'`
+- Version catalog (`gradle/libs.versions.toml`): add `ollama4school = { module = "com.github.Ollama4School:Ollama4School", version = "v1.0.0-alpha14" }` under `[libraries]` and use `implementation(libs.ollama4school)`.
 - OkHttp and Gson come along automatically; do not add them yourself.
 
 Click **Sync Project with Gradle Files**.
@@ -97,9 +97,64 @@ In **`app/src/main/AndroidManifest.xml`**, allow plain `http://` connections on 
     ... >
 ```
 
-The library merges its required permissions (`INTERNET`, network state, and multicast, used for automatic PC discovery) automatically.
+The library merges its required permissions (`INTERNET`, network state, multicast for automatic PC discovery, and `ACCESS_LOCAL_NETWORK`, see the next stage) automatically.
 
 **Check:** the app still builds and starts.
+
+## Stage 4b: Ask for "local network" access (Android 17 and newer)
+
+**Why:** from Android 17, an app whose `targetSdk` is **37 or higher** may not talk to computers on the local network (the AI PCs) until the user allows it. New Android Studio projects use the newest `targetSdk`, so this applies to you. Without the permission:
+- Android shows its own **"choose a device"** window instead of your app finding the PCs, and
+- the app finds **at most one PC** (or none), and questions fail.
+
+The permission is called `ACCESS_LOCAL_NETWORK`. It is a *runtime* permission (in the "Nearby devices" group), so the user sees a one-time **Allow / Don't allow** prompt.
+
+**1. Manifest.** The library already adds it, but write it in your own `AndroidManifest.xml` too, so it is clear what the app uses:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+```
+
+**2. Ask before connecting.** Register the request as a field of your `Activity`, then ask in `onCreate` *instead of* connecting directly. `Ollama4School.missingPermissions(this)` returns only what is still missing, and an empty array on older Android versions or when the user already allowed it, so the same code works everywhere:
+
+<details>
+<summary>Imports</summary>
+
+```java
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+```
+
+</details>
+
+```java
+// Field: what to do after the user answers the prompt
+private final ActivityResultLauncher<String[]> askLocalNetwork =
+        registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+            if (Ollama4School.hasLocalNetworkPermission(this)) {
+                startConnecting();                       // allowed: find the PCs
+            } else {
+                answerView.setText("Allow \"Nearby devices\" so the app can find the AI computers.");
+            }
+        });
+
+// In onCreate, instead of connecting right away:
+String[] missing = Ollama4School.missingPermissions(this);
+if (missing.length > 0) {
+    askLocalNetwork.launch(missing);                     // shows the Allow / Don't allow prompt once
+} else {
+    startConnecting();
+}
+
+// startConnecting() is the io.execute(() -> { ... Ollama4School.connect(...) ... }) code from Stage 5.
+```
+
+**If the user taps "Don't allow":** you can ask again later (for example when they tap a "Retry" button). After two refusals Android stops showing the prompt; the user must then turn it on in **Settings → Apps → *your app* → Permissions → Nearby devices**.
+
+**`targetSdk` 36 or lower?** Then nothing is needed for now: Android still lets older apps use the local network. Android will require the permission once you raise `targetSdk` to 37, so adding the code above now does no harm (`missingPermissions` returns an empty array).
+
+**Check:** on an Android 17 phone, the first launch shows the **Allow / Don't allow** prompt (not a device picker), and after **Allow** every AI PC on the network is found.
 
 ## Stage 5: Connect and ask
 

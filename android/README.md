@@ -58,11 +58,12 @@ dependencyResolutionManagement {
 Then the one dependency line (the version is the git tag):
 
 ```kotlin
-implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha13")
+implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha14")
 ```
 
 `AndroidManifest.xml` of the app (Ollama is plain `http://`):
    ```xml
+   <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />  <!-- Android 17+, ask with Ollama4School.missingPermissions(this) -->
    <application android:usesCleartextTraffic="true" ...>
    ```
 
